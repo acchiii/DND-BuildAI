@@ -6,7 +6,7 @@ void main() {
 }
 
 class Loading extends StatelessWidget {
-  const Loading({super.key})
+  const Loading({super.key});
 
   @override
   Widget build(BuildContext context){
