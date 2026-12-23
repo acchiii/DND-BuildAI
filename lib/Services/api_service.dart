@@ -1,4 +1,3 @@
-
 import 'dart:convert';
 import 'dart:typed_data';
 
@@ -22,7 +21,10 @@ class ApiService {
 
   static Future<String?> getToken() => _storage.read(key: 'auth_token');
 
-  static Future<Map<String, String>> headers({bool auth = false, bool json = true}) async {
+  static Future<Map<String, String>> headers({
+    bool auth = false,
+    bool json = true,
+  }) async {
     final headers = <String, String>{'Accept': 'application/json'};
     if (json) headers['Content-Type'] = 'application/json';
     if (auth) {
@@ -38,11 +40,13 @@ class ApiService {
     final normalized = path.startsWith('/') ? path : '/$path';
     final uri = Uri.parse('$baseURL$normalized');
     if (query == null || query.isEmpty) return uri;
-    return uri.replace(queryParameters: {
-      ...uri.queryParameters,
-      for (final e in query.entries)
-        if (e.value != null) e.key: e.value.toString(),
-    });
+    return uri.replace(
+      queryParameters: {
+        ...uri.queryParameters,
+        for (final e in query.entries)
+          if (e.value != null) e.key: e.value.toString(),
+      },
+    );
   }
 
   static Map<String, dynamic>? decodeBody(http.Response response) {
@@ -72,6 +76,14 @@ class ApiService {
     return fallback;
   }
 
+  static Map<String, dynamic>? errorMapFrom(Map<String, dynamic>? data) {
+    final errors = data?['errors'];
+    if (errors is Map) {
+      return errors.map((key, value) => MapEntry(key.toString(), value));
+    }
+    return null;
+  }
+
   static bool isSuccess(http.Response response, Map<String, dynamic>? data) {
     if (response.statusCode < 200 || response.statusCode >= 300) return false;
     final status = data?['status'];
@@ -90,8 +102,11 @@ class ApiService {
     if (data == null) return const [];
     final inner = data['data'];
     if (inner is List) return inner;
-    if (inner is Map && inner['data'] is List) return inner['data'] as List;
-    if (data['data'] == null && data is Map && data['items'] is List) {
+    if (inner is Map) {
+      final nested = inner['data'];
+      if (nested is List) return nested;
+    }
+    if (data['data'] == null && data['items'] is List) {
       return data['items'] as List;
     }
     return const [];
@@ -102,10 +117,17 @@ class ApiService {
     Map<String, dynamic>? query,
     bool auth = false,
   }) async {
-    final response = await http.get(uri(path, query), headers: await headers(auth: auth));
+    final response = await http.get(
+      uri(path, query),
+      headers: await headers(auth: auth),
+    );
     final data = decodeBody(response);
     if (!isSuccess(response, data)) {
-      throw ApiException(messageFrom(data, 'Request failed.'), statusCode: response.statusCode, errors: data?['errors'] is Map<String, dynamic> ? data?['errors'] as Map<String, dynamic> : null);
+      throw ApiException(
+        messageFrom(data, 'Request failed.'),
+        statusCode: response.statusCode,
+        errors: errorMapFrom(data),
+      );
     }
     return data ?? <String, dynamic>{};
   }
@@ -122,7 +144,11 @@ class ApiService {
     );
     final data = decodeBody(response);
     if (!isSuccess(response, data)) {
-      throw ApiException(messageFrom(data, 'Request failed.'), statusCode: response.statusCode, errors: data?['errors'] is Map<String, dynamic> ? data?['errors'] as Map<String, dynamic> : null);
+      throw ApiException(
+        messageFrom(data, 'Request failed.'),
+        statusCode: response.statusCode,
+        errors: errorMapFrom(data),
+      );
     }
     return data ?? <String, dynamic>{};
   }
@@ -139,7 +165,11 @@ class ApiService {
     );
     final data = decodeBody(response);
     if (!isSuccess(response, data)) {
-      throw ApiException(messageFrom(data, 'Request failed.'), statusCode: response.statusCode, errors: data?['errors'] is Map<String, dynamic> ? data?['errors'] as Map<String, dynamic> : null);
+      throw ApiException(
+        messageFrom(data, 'Request failed.'),
+        statusCode: response.statusCode,
+        errors: errorMapFrom(data),
+      );
     }
     return data ?? <String, dynamic>{};
   }
@@ -156,7 +186,11 @@ class ApiService {
     final response = await http.Response.fromStream(streamed);
     final data = decodeBody(response);
     if (!isSuccess(response, data)) {
-      throw ApiException(messageFrom(data, 'Request failed.'), statusCode: response.statusCode, errors: data?['errors'] is Map<String, dynamic> ? data?['errors'] as Map<String, dynamic> : null);
+      throw ApiException(
+        messageFrom(data, 'Request failed.'),
+        statusCode: response.statusCode,
+        errors: errorMapFrom(data),
+      );
     }
     return data ?? <String, dynamic>{};
   }
@@ -175,20 +209,28 @@ class ApiService {
     request.fields.addAll(fields);
     if (fileField != null && (filePath != null || fileBytes != null)) {
       if (fileBytes != null) {
-        request.files.add(http.MultipartFile.fromBytes(
-          fileField,
-          fileBytes,
-          filename: filename ?? 'upload.jpg',
-        ));
+        request.files.add(
+          http.MultipartFile.fromBytes(
+            fileField,
+            fileBytes,
+            filename: filename ?? 'upload.jpg',
+          ),
+        );
       } else if (filePath != null) {
-        request.files.add(await http.MultipartFile.fromPath(fileField, filePath));
+        request.files.add(
+          await http.MultipartFile.fromPath(fileField, filePath),
+        );
       }
     }
     final streamed = await request.send();
     final response = await http.Response.fromStream(streamed);
     final data = decodeBody(response);
     if (!isSuccess(response, data)) {
-      throw ApiException(messageFrom(data, 'Upload failed.'), statusCode: response.statusCode, errors: data?['errors'] is Map<String, dynamic> ? data?['errors'] as Map<String, dynamic> : null);
+      throw ApiException(
+        messageFrom(data, 'Upload failed.'),
+        statusCode: response.statusCode,
+        errors: errorMapFrom(data),
+      );
     }
     return data ?? <String, dynamic>{};
   }
