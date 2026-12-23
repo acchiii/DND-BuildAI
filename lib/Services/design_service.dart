@@ -67,7 +67,7 @@ class DesignService {
 
     if (width < height * 1.8 || width > height * 2.2) {
       throw ApiException(
-        'The AI service returned a ${width}×$height image, not a 2:1 '
+        'The AI service returned a $width×$height image, not a 2:1 '
         'equirectangular panorama. Check the image-generation model settings.',
       );
     }

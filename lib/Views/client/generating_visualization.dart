@@ -73,7 +73,6 @@ class _GeneratingVisualizationScreenState
             onNavigate: widget.onNavigate,
             generatedImageBytes: result.imageBytes,
             selectedDirection: widget.selectedDirection,
-            designPrompt: widget.designPrompt,
           ),
         ),
       );

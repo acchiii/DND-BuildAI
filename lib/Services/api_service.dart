@@ -84,6 +84,18 @@ class ApiService {
     return null;
   }
 
+  static String? errorDetailsFrom(Map<String, dynamic>? data) {
+    final error = data?['error'];
+    if (error is String && error.trim().isNotEmpty) return error.trim();
+    if (error is Map) {
+      final message = error['message'];
+      if (message is String && message.trim().isNotEmpty) {
+        return message.trim();
+      }
+    }
+    return null;
+  }
+
   static bool isSuccess(http.Response response, Map<String, dynamic>? data) {
     if (response.statusCode < 200 || response.statusCode >= 300) return false;
     final status = data?['status'];
@@ -227,8 +239,12 @@ class ApiService {
     final response = await http.Response.fromStream(streamed).timeout(timeout);
     final data = decodeBody(response);
     if (!isSuccess(response, data)) {
+      final message = messageFrom(data, 'Upload failed.');
+      final errorDetails = errorDetailsFrom(data);
       throw ApiException(
-        messageFrom(data, 'Upload failed.'),
+        errorDetails == null || errorDetails == message
+            ? message
+            : '$message\n$errorDetails',
         statusCode: response.statusCode,
         errors: errorMapFrom(data),
       );

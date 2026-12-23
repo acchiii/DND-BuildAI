@@ -42,6 +42,7 @@ void main() {
     expect(find.text('Selected direction: Modern minimalist'), findsOneWidget);
     await tester.ensureVisible(find.text('Warm neutrals'));
     await tester.tap(find.text('Warm neutrals'));
+    await tester.pump();
 
     expect(find.text('Selected direction: Warm neutrals'), findsOneWidget);
   });
