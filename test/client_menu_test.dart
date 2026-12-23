@@ -1,8 +1,54 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:dnd_build_ai/Views/client/menu.dart';
+import 'package:dnd_build_ai/Views/client/dimensions_prompt.dart';
+import 'package:dnd_build_ai/Views/client/inquiry.dart';
+import 'package:dnd_build_ai/Views/client/room_upload.dart';
 
 void main() {
+  testWidgets('inquiry photo action offers camera and gallery', (
+    WidgetTester tester,
+  ) async {
+    await tester.pumpWidget(const MaterialApp(home: InquiryScreen()));
+
+    await tester.ensureVisible(find.text('+ Choose an image'));
+    await tester.tap(find.text('+ Choose an image'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Take a photo'), findsOneWidget);
+    expect(find.text('Choose from gallery'), findsOneWidget);
+  });
+
+  testWidgets('design upload starts empty and requires a real room photo', (
+    WidgetTester tester,
+  ) async {
+    await tester.pumpWidget(const MaterialApp(home: RoomUploadScreen()));
+
+    expect(find.text('No photo selected'), findsOneWidget);
+    expect(find.text('rivera-living-room.jpg'), findsNothing);
+
+    await tester.tap(find.text('Continue to room details'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Choose or capture a room photo first.'), findsOneWidget);
+  });
+
+  testWidgets('selected design direction is shown on the result screen', (
+    WidgetTester tester,
+  ) async {
+    await tester.pumpWidget(const MaterialApp(home: DimensionsPromptScreen()));
+
+    await tester.ensureVisible(find.text('Warm neutrals'));
+    await tester.tap(find.text('Warm neutrals'));
+    await tester.ensureVisible(find.text('Generate 360° View'));
+    await tester.tap(find.text('Generate 360° View'));
+    await tester.pump();
+    await tester.pump(const Duration(seconds: 5));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Warm neutrals'), findsOneWidget);
+  });
+
   testWidgets('dashboard greeting displays the signed-in user name', (
     WidgetTester tester,
   ) async {
@@ -108,8 +154,13 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('Inquiry details'), findsOneWidget);
-    expect(find.text("I'd like a warm, minimalist finish for our living room. "
+    expect(
+      find.text(
+        "I'd like a warm, minimalist finish for our living room. "
         'Please explore oak flooring, neutral walls and warm lighting '
-        'without changing the room structure.'), findsOneWidget);
+        'without changing the room structure.',
+      ),
+      findsOneWidget,
+    );
   });
 }

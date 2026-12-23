@@ -1,3 +1,5 @@
+import 'dart:typed_data';
+
 import 'package:material_ui/material_ui.dart';
 
 import '../../theme/app_colors.dart';
@@ -7,8 +9,17 @@ import 'client_workflow.dart';
 
 class PanoramaResultScreen extends StatefulWidget {
   final ValueChanged<int>? onNavigate;
+  final Uint8List? roomImageBytes;
+  final String selectedDirection;
+  final String designPrompt;
 
-  const PanoramaResultScreen({super.key, this.onNavigate});
+  const PanoramaResultScreen({
+    super.key,
+    this.onNavigate,
+    this.roomImageBytes,
+    this.selectedDirection = 'Modern minimalist',
+    this.designPrompt = '',
+  });
 
   @override
   State<PanoramaResultScreen> createState() => _PanoramaResultScreenState();
@@ -29,10 +40,7 @@ class _PanoramaResultScreenState extends State<PanoramaResultScreen> {
 
   void _showSnack(String message) {
     ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Text(message),
-        behavior: SnackBarBehavior.floating,
-      ),
+      SnackBar(content: Text(message), behavior: SnackBarBehavior.floating),
     );
   }
 
@@ -59,7 +67,7 @@ class _PanoramaResultScreenState extends State<PanoramaResultScreen> {
                     mainAxisAlignment: MainAxisAlignment.spaceBetween,
                     children: [
                       Text(
-                        'Warm minimalist',
+                        widget.selectedDirection,
                         style: TextStyle(
                           color: c.text,
                           fontSize: 12,
@@ -96,8 +104,9 @@ class _PanoramaResultScreenState extends State<PanoramaResultScreen> {
                   ),
                   const SizedBox(height: 6),
                   Text(
-                    'Oak flooring · warm white walls · slat accents · warm '
-                    'lighting. AI concept, not a construction instruction.',
+                    widget.designPrompt.isEmpty
+                        ? 'AI concept, not a construction instruction.'
+                        : '${widget.designPrompt} AI concept, not a construction instruction.',
                     style: TextStyle(
                       color: c.textSecondary,
                       fontSize: 8,
@@ -136,9 +145,8 @@ class _PanoramaResultScreenState extends State<PanoramaResultScreen> {
               onPressed: () => Navigator.push(
                 context,
                 MaterialPageRoute(
-                  builder: (_) => EstimateQuotationScreen(
-                    onNavigate: widget.onNavigate,
-                  ),
+                  builder: (_) =>
+                      EstimateQuotationScreen(onNavigate: widget.onNavigate),
                 ),
               ),
             ),
@@ -147,7 +155,8 @@ class _PanoramaResultScreenState extends State<PanoramaResultScreen> {
       ),
       bottomNavigationBar: ClientBottomNav(
         currentIndex: 1,
-        onTap: widget.onNavigate ??
+        onTap:
+            widget.onNavigate ??
             (_) => Navigator.of(context).popUntil((r) => r.isFirst),
       ),
     );
@@ -174,6 +183,7 @@ class _PanoramaResultScreenState extends State<PanoramaResultScreen> {
               key: ValueKey(_angle),
               height: 220,
               alignment: Alignment(alignX, 0),
+              imageBytes: widget.roomImageBytes,
             ),
           ),
 
@@ -216,7 +226,11 @@ class _PanoramaResultScreenState extends State<PanoramaResultScreen> {
                 color: Colors.black.withOpacity(0.55),
                 borderRadius: BorderRadius.circular(6),
               ),
-              child: const Icon(Icons.fullscreen, size: 16, color: Colors.white),
+              child: const Icon(
+                Icons.fullscreen,
+                size: 16,
+                color: Colors.white,
+              ),
             ),
           ),
 
@@ -236,8 +250,11 @@ class _PanoramaResultScreenState extends State<PanoramaResultScreen> {
                   IconButton(
                     visualDensity: VisualDensity.compact,
                     onPressed: () => _step(-1),
-                    icon: const Icon(Icons.chevron_left,
-                        color: Colors.white, size: 20),
+                    icon: const Icon(
+                      Icons.chevron_left,
+                      color: Colors.white,
+                      size: 20,
+                    ),
                   ),
                   Expanded(
                     child: Column(
@@ -261,8 +278,11 @@ class _PanoramaResultScreenState extends State<PanoramaResultScreen> {
                   IconButton(
                     visualDensity: VisualDensity.compact,
                     onPressed: () => _step(1),
-                    icon: const Icon(Icons.chevron_right,
-                        color: Colors.white, size: 20),
+                    icon: const Icon(
+                      Icons.chevron_right,
+                      color: Colors.white,
+                      size: 20,
+                    ),
                   ),
                 ],
               ),

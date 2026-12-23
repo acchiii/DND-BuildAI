@@ -1,16 +1,14 @@
+import 'dart:typed_data';
+
 import 'package:material_ui/material_ui.dart';
 
 import '../../theme/app_colors.dart';
 
-/// Replace with your real asset (and declare it in pubspec.yaml).
-/// If the asset is missing, a placeholder is shown instead.
-const String kRoomImageAsset = 'assets/images/living_room.jpg';
-
 /// Text color that sits on top of the primary color.
 Color onPrimaryOf(BuildContext context) =>
     Theme.of(context).brightness == Brightness.dark
-        ? Colors.black
-        : Colors.white;
+    ? Colors.black
+    : Colors.white;
 
 // ======================================================
 // SCREEN HEADER  (back arrow · eyebrow · title · more)
@@ -139,8 +137,7 @@ class InfoBanner extends StatelessWidget {
 
   const InfoBanner({
     super.key,
-    this.text =
-        'Visualization shows interior design only — structure (walls, columns, roofing) remains unchanged',
+    this.text = 'Visualization shows interior design only — structure (walls, columns, roofing) remains unchanged',
     this.icon = Icons.verified_user_outlined,
   });
 
@@ -332,12 +329,14 @@ class RoomImage extends StatelessWidget {
   final double height;
   final Alignment alignment;
   final double radius;
+  final Uint8List? imageBytes;
 
   const RoomImage({
     super.key,
     this.height = 170,
     this.alignment = Alignment.center,
     this.radius = 12,
+    this.imageBytes,
   });
 
   @override
@@ -349,15 +348,28 @@ class RoomImage extends StatelessWidget {
       child: SizedBox(
         height: height,
         width: double.infinity,
-        child: Image.asset(
-          kRoomImageAsset,
-          fit: BoxFit.cover,
-          alignment: alignment,
-          errorBuilder: (_, __, ___) => Container(
-            color: c.surfaceLight,
-            child: Icon(Icons.image_outlined, color: c.textSecondary, size: 36),
-          ),
-        ),
+        child: imageBytes == null
+            ? Container(
+                color: c.surfaceLight,
+                child: Icon(
+                  Icons.add_photo_alternate_outlined,
+                  color: c.textSecondary,
+                  size: 36,
+                ),
+              )
+            : Image.memory(
+                imageBytes!,
+                fit: BoxFit.cover,
+                alignment: alignment,
+                errorBuilder: (_, __, ___) => Container(
+                  color: c.surfaceLight,
+                  child: Icon(
+                    Icons.broken_image_outlined,
+                    color: c.textSecondary,
+                    size: 36,
+                  ),
+                ),
+              ),
       ),
     );
   }

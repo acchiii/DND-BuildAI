@@ -56,22 +56,49 @@ class _InquiryScreenState extends State<InquiryScreen> {
     );
   }
 
-  Future<void> _pickReferenceImage() async {
-    final image = await _imagePicker.pickImage(
-      source: ImageSource.gallery,
-      imageQuality: 85,
-      requestFullMetadata: false,
+  Future<void> _chooseReferenceImage() async {
+    final source = await showModalBottomSheet<ImageSource>(
+      context: context,
+      builder: (context) => SafeArea(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            ListTile(
+              leading: const Icon(Icons.photo_camera_outlined),
+              title: const Text('Take a photo'),
+              onTap: () => Navigator.pop(context, ImageSource.camera),
+            ),
+            ListTile(
+              leading: const Icon(Icons.photo_library_outlined),
+              title: const Text('Choose from gallery'),
+              onTap: () => Navigator.pop(context, ImageSource.gallery),
+            ),
+          ],
+        ),
+      ),
     );
-    if (image == null) return;
+    if (source == null) return;
 
-    final imageBytes = await image.readAsBytes();
-    if (!mounted) return;
+    try {
+      final image = await _imagePicker.pickImage(
+        source: source,
+        imageQuality: 85,
+        requestFullMetadata: false,
+      );
+      if (image == null) return;
 
-    setState(() {
-      _selectedFile = image.name;
-      _selectedFilePath = image.path;
-      _selectedImageBytes = imageBytes;
-    });
+      final imageBytes = await image.readAsBytes();
+      if (!mounted) return;
+
+      setState(() {
+        _selectedFile = image.name;
+        _selectedFilePath = image.path;
+        _selectedImageBytes = imageBytes;
+      });
+    } catch (e) {
+      if (!mounted) return;
+      _showMessage('Unable to open the image picker: $e');
+    }
   }
 
   Future<void> _submitInquiry() async {
@@ -86,8 +113,12 @@ class _InquiryScreenState extends State<InquiryScreen> {
     });
 
     try {
-      final user = await AuthService.getUser(refresh: true) ?? await AuthService.getCachedUser();
-      final userId = AuthService.userIdFrom(user == null ? null : {'user': user});
+      final user =
+          await AuthService.getUser(refresh: true) ??
+          await AuthService.getCachedUser();
+      final userId = AuthService.userIdFrom(
+        user == null ? null : {'user': user},
+      );
       if (userId == null) {
         _showMessage('Your session expired. Please sign in again.');
         return;
@@ -103,7 +134,9 @@ class _InquiryScreenState extends State<InquiryScreen> {
 
       final subject = _subjectController.text.trim();
       final description = _descriptionController.text.trim();
-      final projectType = subject.isEmpty ? _selectedService : '$_selectedService - $subject';
+      final projectType = subject.isEmpty
+          ? _selectedService
+          : '$_selectedService - $subject';
 
       final result = await InquiryService.createInquiry(
         userId: userId,
@@ -230,12 +263,17 @@ class _InquiryScreenState extends State<InquiryScreen> {
                       _buildLabel('Reference photo'),
                       const SizedBox(height: 8),
                       if (_selectedFile != null && _selectedImageBytes != null)
-                        _buildAttachment(fileName: _selectedFile!, imageBytes: _selectedImageBytes!),
+                        _buildAttachment(
+                          fileName: _selectedFile!,
+                          imageBytes: _selectedImageBytes!,
+                        ),
                       const SizedBox(height: 8),
                       GestureDetector(
-                        onTap: _pickReferenceImage,
+                        onTap: _chooseReferenceImage,
                         child: Text(
-                          _selectedFile == null ? '+ Choose an image' : '+ Replace image',
+                          _selectedFile == null
+                              ? '+ Choose an image'
+                              : '+ Replace image',
                           style: TextStyle(
                             color: AppColors.of(context).primary,
                             fontSize: 9,
@@ -254,12 +292,20 @@ class _InquiryScreenState extends State<InquiryScreen> {
                         child: Row(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
-                            Icon(Icons.notifications_none, color: AppColors.of(context).textSecondary, size: 16),
+                            Icon(
+                              Icons.notifications_none,
+                              color: AppColors.of(context).textSecondary,
+                              size: 16,
+                            ),
                             const SizedBox(width: 9),
                             Expanded(
                               child: Text(
                                 'Updates appear in your in-app inbox. DND typically reviews inquiries within 1–2 business days.',
-                                style: TextStyle(color: AppColors.of(context).textSecondary, fontSize: 9, height: 1.5),
+                                style: TextStyle(
+                                  color: AppColors.of(context).textSecondary,
+                                  fontSize: 9,
+                                  height: 1.5,
+                                ),
                               ),
                             ),
                           ],
@@ -275,20 +321,31 @@ class _InquiryScreenState extends State<InquiryScreen> {
                             backgroundColor: AppColors.of(context).primary,
                             foregroundColor: AppColors.of(context).black,
                             elevation: 0,
-                            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(7)),
+                            shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(7),
+                            ),
                           ),
                           child: _isSubmitting
                               ? SizedBox(
                                   height: 20,
                                   width: 20,
-                                  child: CircularProgressIndicator(strokeWidth: 2, color: AppColors.of(context).black),
+                                  child: CircularProgressIndicator(
+                                    strokeWidth: 2,
+                                    color: AppColors.of(context).black,
+                                  ),
                                 )
                               : const Row(
                                   mainAxisAlignment: MainAxisAlignment.center,
                                   children: [
                                     Icon(Icons.send_outlined, size: 15),
                                     SizedBox(width: 8),
-                                    Text('Submit inquiry', style: TextStyle(fontSize: 11, fontWeight: FontWeight.w600)),
+                                    Text(
+                                      'Submit inquiry',
+                                      style: TextStyle(
+                                        fontSize: 11,
+                                        fontWeight: FontWeight.w600,
+                                      ),
+                                    ),
                                   ],
                                 ),
                         ),
@@ -297,7 +354,10 @@ class _InquiryScreenState extends State<InquiryScreen> {
                       Center(
                         child: Text(
                           'Your inquiry will appear in your inbox once reviewed.',
-                          style: TextStyle(color: AppColors.of(context).textSecondary, fontSize: 9),
+                          style: TextStyle(
+                            color: AppColors.of(context).textSecondary,
+                            fontSize: 9,
+                          ),
                         ),
                       ),
                     ],
@@ -310,7 +370,9 @@ class _InquiryScreenState extends State<InquiryScreen> {
       ),
       bottomNavigationBar: ClientBottomNav(
         currentIndex: 0,
-        onTap: widget.onNavigate ?? (_) => Navigator.of(context).popUntil((route) => route.isFirst),
+        onTap:
+            widget.onNavigate ??
+            (_) => Navigator.of(context).popUntil((route) => route.isFirst),
       ),
     );
   }
@@ -322,7 +384,11 @@ class _InquiryScreenState extends State<InquiryScreen> {
         children: [
           IconButton(
             onPressed: () => Navigator.maybePop(context),
-            icon: Icon(Icons.arrow_back, color: AppColors.of(context).text, size: 20),
+            icon: Icon(
+              Icons.arrow_back,
+              color: AppColors.of(context).text,
+              size: 20,
+            ),
           ),
           Expanded(
             child: Column(
@@ -330,10 +396,22 @@ class _InquiryScreenState extends State<InquiryScreen> {
               children: [
                 Text(
                   'CLIENT INQUIRY',
-                  style: TextStyle(color: AppColors.of(context).textSecondary, fontSize: 7, letterSpacing: 1.3, fontWeight: FontWeight.w500),
+                  style: TextStyle(
+                    color: AppColors.of(context).textSecondary,
+                    fontSize: 7,
+                    letterSpacing: 1.3,
+                    fontWeight: FontWeight.w500,
+                  ),
                 ),
                 const SizedBox(height: 2),
-                Text('Send an inquiry', style: TextStyle(color: AppColors.of(context).text, fontSize: 14, fontWeight: FontWeight.w500)),
+                Text(
+                  'Send an inquiry',
+                  style: TextStyle(
+                    color: AppColors.of(context).text,
+                    fontSize: 14,
+                    fontWeight: FontWeight.w500,
+                  ),
+                ),
               ],
             ),
           ),
@@ -345,17 +423,35 @@ class _InquiryScreenState extends State<InquiryScreen> {
   }
 
   Widget _buildLabel(String text) {
-    return Text(text, style: TextStyle(color: AppColors.of(context).text, fontSize: 10, fontWeight: FontWeight.w500));
+    return Text(
+      text,
+      style: TextStyle(
+        color: AppColors.of(context).text,
+        fontSize: 10,
+        fontWeight: FontWeight.w500,
+      ),
+    );
   }
 
-  Widget _buildDropdown({required String value, required List<String> items, required ValueChanged<String?> onChanged}) {
+  Widget _buildDropdown({
+    required String value,
+    required List<String> items,
+    required ValueChanged<String?> onChanged,
+  }) {
     return DropdownButtonFormField<String>(
       value: value,
       dropdownColor: AppColors.of(context).surface,
-      icon: Icon(Icons.keyboard_arrow_down, color: AppColors.of(context).textSecondary),
+      icon: Icon(
+        Icons.keyboard_arrow_down,
+        color: AppColors.of(context).textSecondary,
+      ),
       style: TextStyle(color: AppColors.of(context).text, fontSize: 10),
       decoration: _fieldDecoration(),
-      items: items.map((item) => DropdownMenuItem<String>(value: item, child: Text(item))).toList(),
+      items: items
+          .map(
+            (item) => DropdownMenuItem<String>(value: item, child: Text(item)),
+          )
+          .toList(),
       onChanged: onChanged,
     );
   }
@@ -371,9 +467,11 @@ class _InquiryScreenState extends State<InquiryScreen> {
       controller: controller,
       maxLines: maxLines,
       style: TextStyle(color: AppColors.of(context).text, fontSize: 10),
-      validator: validator ??
+      validator:
+          validator ??
           (value) {
-            if (value == null || value.trim().isEmpty) return 'This field is required.';
+            if (value == null || value.trim().isEmpty)
+              return 'This field is required.';
             return null;
           },
       decoration: _fieldDecoration(hint: hint, suffixIcon: suffixIcon),
@@ -383,31 +481,71 @@ class _InquiryScreenState extends State<InquiryScreen> {
   InputDecoration _fieldDecoration({String? hint, IconData? suffixIcon}) {
     return InputDecoration(
       hintText: hint,
-      hintStyle: TextStyle(color: AppColors.of(context).textSecondary, fontSize: 10),
+      hintStyle: TextStyle(
+        color: AppColors.of(context).textSecondary,
+        fontSize: 10,
+      ),
       filled: true,
       fillColor: AppColors.of(context).surface,
       contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 13),
-      suffixIcon: suffixIcon != null ? Icon(suffixIcon, color: AppColors.of(context).textSecondary, size: 17) : null,
-      enabledBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(8), borderSide: BorderSide(color: AppColors.of(context).border)),
-      focusedBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(8), borderSide: BorderSide(color: AppColors.of(context).primary)),
-      errorBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(8), borderSide: BorderSide(color: AppColors.of(context).error)),
-      focusedErrorBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(8), borderSide: BorderSide(color: AppColors.of(context).error)),
+      suffixIcon: suffixIcon != null
+          ? Icon(
+              suffixIcon,
+              color: AppColors.of(context).textSecondary,
+              size: 17,
+            )
+          : null,
+      enabledBorder: OutlineInputBorder(
+        borderRadius: BorderRadius.circular(8),
+        borderSide: BorderSide(color: AppColors.of(context).border),
+      ),
+      focusedBorder: OutlineInputBorder(
+        borderRadius: BorderRadius.circular(8),
+        borderSide: BorderSide(color: AppColors.of(context).primary),
+      ),
+      errorBorder: OutlineInputBorder(
+        borderRadius: BorderRadius.circular(8),
+        borderSide: BorderSide(color: AppColors.of(context).error),
+      ),
+      focusedErrorBorder: OutlineInputBorder(
+        borderRadius: BorderRadius.circular(8),
+        borderSide: BorderSide(color: AppColors.of(context).error),
+      ),
     );
   }
 
-  Widget _buildAttachment({required String fileName, required Uint8List imageBytes}) {
+  Widget _buildAttachment({
+    required String fileName,
+    required Uint8List imageBytes,
+  }) {
     return Container(
       width: double.infinity,
       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
-      decoration: BoxDecoration(color: AppColors.of(context).surface, borderRadius: BorderRadius.circular(8)),
+      decoration: BoxDecoration(
+        color: AppColors.of(context).surface,
+        borderRadius: BorderRadius.circular(8),
+      ),
       child: Row(
         children: [
           ClipRRect(
             borderRadius: BorderRadius.circular(6),
-            child: Image.memory(imageBytes, width: 40, height: 40, fit: BoxFit.cover),
+            child: Image.memory(
+              imageBytes,
+              width: 40,
+              height: 40,
+              fit: BoxFit.cover,
+            ),
           ),
           const SizedBox(width: 10),
-          Expanded(child: Text(fileName, style: TextStyle(color: AppColors.of(context).textSecondary, fontSize: 8))),
+          Expanded(
+            child: Text(
+              fileName,
+              style: TextStyle(
+                color: AppColors.of(context).textSecondary,
+                fontSize: 8,
+              ),
+            ),
+          ),
           GestureDetector(
             onTap: () {
               setState(() {
@@ -416,7 +554,11 @@ class _InquiryScreenState extends State<InquiryScreen> {
                 _selectedImageBytes = null;
               });
             },
-            child: Icon(Icons.close, size: 14, color: AppColors.of(context).textSecondary),
+            child: Icon(
+              Icons.close,
+              size: 14,
+              color: AppColors.of(context).textSecondary,
+            ),
           ),
         ],
       ),

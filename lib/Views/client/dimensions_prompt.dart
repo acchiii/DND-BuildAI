@@ -1,3 +1,5 @@
+import 'dart:typed_data';
+
 import 'package:material_ui/material_ui.dart';
 
 import '../../theme/app_colors.dart';
@@ -7,8 +9,13 @@ import 'generating_visualization.dart';
 
 class DimensionsPromptScreen extends StatefulWidget {
   final ValueChanged<int>? onNavigate;
+  final Uint8List? roomImageBytes;
 
-  const DimensionsPromptScreen({super.key, this.onNavigate});
+  const DimensionsPromptScreen({
+    super.key,
+    this.onNavigate,
+    this.roomImageBytes,
+  });
 
   @override
   State<DimensionsPromptScreen> createState() => _DimensionsPromptScreenState();
@@ -19,9 +26,12 @@ class _DimensionsPromptScreenState extends State<DimensionsPromptScreen> {
   final _width = TextEditingController(text: '4.00');
   final _height = TextEditingController(text: '2.80');
   final _prompt = TextEditingController(
-    text: 'Modern minimalist living room, warm lighting, neutral tones, '
+    text:
+        'Modern minimalist living room, warm lighting, neutral tones, '
         'wooden flooring',
   );
+  String _selectedDirection = 'Modern minimalist';
+  static const _directions = ['Modern minimalist', 'Warm neutrals'];
 
   /// Door / window openings measured from the photo (m²).
   static const double _openings = 6.0;
@@ -140,10 +150,17 @@ class _DimensionsPromptScreenState extends State<DimensionsPromptScreen> {
                   const SizedBox(height: 8),
                   Wrap(
                     spacing: 8,
-                    children: [
-                      _chip(c, 'Modern minimalist', highlighted: true),
-                      _chip(c, 'Warm neutrals'),
-                    ],
+                    children: _directions
+                        .map(
+                          (direction) => _chip(
+                            c,
+                            direction,
+                            selected: direction == _selectedDirection,
+                            onTap: () =>
+                                setState(() => _selectedDirection = direction),
+                          ),
+                        )
+                        .toList(),
                   ),
                   const SizedBox(height: 14),
                   const InfoBanner(
@@ -166,6 +183,9 @@ class _DimensionsPromptScreenState extends State<DimensionsPromptScreen> {
                   MaterialPageRoute(
                     builder: (_) => GeneratingVisualizationScreen(
                       onNavigate: widget.onNavigate,
+                      roomImageBytes: widget.roomImageBytes,
+                      selectedDirection: _selectedDirection,
+                      designPrompt: _prompt.text.trim(),
                     ),
                   ),
                 );
@@ -176,7 +196,8 @@ class _DimensionsPromptScreenState extends State<DimensionsPromptScreen> {
       ),
       bottomNavigationBar: ClientBottomNav(
         currentIndex: 1,
-        onTap: widget.onNavigate ??
+        onTap:
+            widget.onNavigate ??
             (_) => Navigator.of(context).popUntil((r) => r.isFirst),
       ),
     );
@@ -237,14 +258,24 @@ class _DimensionsPromptScreenState extends State<DimensionsPromptScreen> {
       ),
       child: Column(
         children: [
-          _calcRow(c, 'Floor area · ${l.toStringAsFixed(0)} × ${w.toStringAsFixed(0)}',
-              '${f(floor)} m²'),
-          _calcRow(c,
-              'Gross walls · 2 × (${l.toStringAsFixed(0)} + ${w.toStringAsFixed(0)}) × ${h.toStringAsFixed(1)}',
-              '${f(gross)} m²'),
+          _calcRow(
+            c,
+            'Floor area · ${l.toStringAsFixed(0)} × ${w.toStringAsFixed(0)}',
+            '${f(floor)} m²',
+          ),
+          _calcRow(
+            c,
+            'Gross walls · 2 × (${l.toStringAsFixed(0)} + ${w.toStringAsFixed(0)}) × ${h.toStringAsFixed(1)}',
+            '${f(gross)} m²',
+          ),
           _calcRow(c, 'Measured openings', '${f(_openings)} m²'),
-          _calcRow(c, 'Net paintable walls', '${f(net)} m²',
-              highlight: true, last: true),
+          _calcRow(
+            c,
+            'Net paintable walls',
+            '${f(net)} m²',
+            highlight: true,
+            last: true,
+          ),
         ],
       ),
     );
@@ -281,35 +312,45 @@ class _DimensionsPromptScreenState extends State<DimensionsPromptScreen> {
     );
   }
 
-  Widget _chip(AppPalette c, String label, {bool highlighted = false}) {
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 5),
-      decoration: BoxDecoration(
-        color: highlighted ? c.primary.withOpacity(0.12) : c.surfaceLight,
-        borderRadius: BorderRadius.circular(20),
-      ),
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          if (highlighted) ...[
-            Container(
-              width: 4,
-              height: 4,
-              decoration: BoxDecoration(
-                color: c.primary,
-                shape: BoxShape.circle,
+  Widget _chip(
+    AppPalette c,
+    String label, {
+    required bool selected,
+    required VoidCallback onTap,
+  }) {
+    return InkWell(
+      onTap: onTap,
+      borderRadius: BorderRadius.circular(20),
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 5),
+        decoration: BoxDecoration(
+          color: selected ? c.primary.withOpacity(0.12) : c.surfaceLight,
+          borderRadius: BorderRadius.circular(20),
+          border: Border.all(color: selected ? c.primary : Colors.transparent),
+        ),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            if (selected) ...[
+              Container(
+                width: 4,
+                height: 4,
+                decoration: BoxDecoration(
+                  color: c.primary,
+                  shape: BoxShape.circle,
+                ),
+              ),
+              const SizedBox(width: 5),
+            ],
+            Text(
+              label,
+              style: TextStyle(
+                color: selected ? c.primary : c.text,
+                fontSize: 8,
               ),
             ),
-            const SizedBox(width: 5),
           ],
-          Text(
-            label,
-            style: TextStyle(
-              color: highlighted ? c.primary : c.text,
-              fontSize: 8,
-            ),
-          ),
-        ],
+        ),
       ),
     );
   }

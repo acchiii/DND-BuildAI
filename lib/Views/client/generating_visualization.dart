@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:typed_data';
 
 import 'package:material_ui/material_ui.dart';
 
@@ -9,8 +10,17 @@ import 'panorama_result.dart';
 
 class GeneratingVisualizationScreen extends StatefulWidget {
   final ValueChanged<int>? onNavigate;
+  final Uint8List? roomImageBytes;
+  final String selectedDirection;
+  final String designPrompt;
 
-  const GeneratingVisualizationScreen({super.key, this.onNavigate});
+  const GeneratingVisualizationScreen({
+    super.key,
+    this.onNavigate,
+    this.roomImageBytes,
+    this.selectedDirection = 'Modern minimalist',
+    this.designPrompt = '',
+  });
 
   @override
   State<GeneratingVisualizationScreen> createState() =>
@@ -31,8 +41,12 @@ class _GeneratingVisualizationScreenState
       Navigator.pushReplacement(
         context,
         MaterialPageRoute(
-          builder: (_) =>
-              PanoramaResultScreen(onNavigate: widget.onNavigate),
+          builder: (_) => PanoramaResultScreen(
+            onNavigate: widget.onNavigate,
+            roomImageBytes: widget.roomImageBytes,
+            selectedDirection: widget.selectedDirection,
+            designPrompt: widget.designPrompt,
+          ),
         ),
       );
     });
@@ -75,8 +89,8 @@ class _GeneratingVisualizationScreenState
                   ),
                   const SizedBox(height: 8),
                   Text(
-                    'Applying warm oak finishes, neutral tones and softer '
-                    'lighting.',
+                    'Applying the ${widget.selectedDirection.toLowerCase()} '
+                    'direction to finishes and lighting.',
                     textAlign: TextAlign.center,
                     style: TextStyle(color: c.textSecondary, fontSize: 9),
                   ),
@@ -114,7 +128,8 @@ class _GeneratingVisualizationScreenState
       ),
       bottomNavigationBar: ClientBottomNav(
         currentIndex: 1,
-        onTap: widget.onNavigate ??
+        onTap:
+            widget.onNavigate ??
             (_) => Navigator.of(context).popUntil((r) => r.isFirst),
       ),
     );
@@ -184,10 +199,7 @@ class _GeneratingVisualizationScreenState
         const SizedBox(width: 12),
         Text(
           label,
-          style: TextStyle(
-            color: done ? c.textSecondary : c.text,
-            fontSize: 8,
-          ),
+          style: TextStyle(color: done ? c.textSecondary : c.text, fontSize: 8),
         ),
       ],
     );
