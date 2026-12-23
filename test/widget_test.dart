@@ -127,6 +127,5 @@ void main() {
     expect(find.text('Enter your email address and password.'), findsOneWidget);
     expect(find.text('CLIENT WORKSPACE'), findsNothing);
     expect(find.text('Sign in'), findsOneWidget);
->>>>>>> origin/master
   });
 }

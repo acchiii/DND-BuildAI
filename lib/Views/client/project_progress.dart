@@ -1,262 +1,158 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../../Services/auth_service.dart';
+import '../../Services/project_service.dart';
 import '../../theme/app_colors.dart';
 import '../../Widgets/client_bottom_nav.dart';
 import '../../Widgets/client_widgets.dart';
 import '../../Widgets/design_widgets.dart';
 import 'project_schedule.dart';
 
-class _Phase {
-  final String name;
-  final int percent;
-
-  const _Phase(this.name, this.percent);
-}
-
-class ProjectProgressScreen extends StatelessWidget {
+class ProjectProgressScreen extends StatefulWidget {
   final ValueChanged<int>? onNavigate;
-
   const ProjectProgressScreen({super.key, this.onNavigate});
 
-  static const List<_Phase> _phases = [
-    _Phase('Room preparation', 100),
-    _Phase('Flooring', 65),
-    _Phase('Wall finishes', 20),
-    _Phase('Panels & lighting', 0),
-  ];
+  @override
+  State<ProjectProgressScreen> createState() => _ProjectProgressScreenState();
+}
+
+class _ProjectProgressScreenState extends State<ProjectProgressScreen> {
+  late Future<List<Map<String, dynamic>>> _projectsFuture;
+
+  @override
+  void initState() {
+    super.initState();
+    _projectsFuture = _load();
+  }
+
+  Future<List<Map<String, dynamic>>> _load() async {
+    final user = await AuthService.getUser() ?? await AuthService.getCachedUser();
+    final userId = AuthService.userIdFrom(user == null ? null : {'user': user});
+    if (userId == null) return [];
+    return ProjectService.getProjects(userId);
+  }
 
   @override
   Widget build(BuildContext context) {
     final c = AppColors.of(context);
-
     return Scaffold(
       backgroundColor: c.background,
       body: Column(
         children: [
-          const ScreenHeader(
-            eyebrow: 'CLIENT · PRJ-026',
-            title: 'Project overview',
-          ),
+          const ScreenHeader(eyebrow: 'CLIENT · PROJECTS', title: 'Project progress'),
           Expanded(
-            child: SingleChildScrollView(
-              physics: const BouncingScrollPhysics(),
-              padding: const EdgeInsets.fromLTRB(15, 14, 15, 16),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                    children: [
-                      Text(
-                        'RIVERA RESIDENCE',
-                        style: TextStyle(
-                          color: c.textSecondary,
-                          fontSize: 8,
-                          letterSpacing: 0.6,
-                        ),
-                      ),
-                      AppPill(label: 'On track', color: c.success),
-                    ],
-                  ),
-                  const SizedBox(height: 10),
-                  Text(
-                    'Living room refresh',
-                    style: TextStyle(
-                      color: c.text,
-                      fontSize: 20,
-                      fontWeight: FontWeight.w600,
-                    ),
-                  ),
-                  const SizedBox(height: 4),
-                  Text(
-                    'Bel-Air, Makati City · Ana Rivera',
-                    style: TextStyle(color: c.textSecondary, fontSize: 9),
-                  ),
-                  const SizedBox(height: 16),
-                  _overallCard(c),
-                  const SizedBox(height: 20),
-                  const SectionLabel('Work breakdown'),
-                  const SizedBox(height: 12),
-                  ..._phases.map((p) => _phaseRow(c, p)),
-                  const SizedBox(height: 2),
-                  Text(
-                    'Overall progress uses DND’s weighted work schedule.',
-                    style: TextStyle(color: c.textSecondary, fontSize: 7),
-                  ),
-                  const SizedBox(height: 20),
-                  Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                    children: [
-                      const SectionLabel('Latest site update'),
-                      Text(
-                        '09 Nov',
-                        style: TextStyle(color: c.primary, fontSize: 9),
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 10),
-                  const RoomImage(height: 150),
-                  const SizedBox(height: 10),
-                  Text(
-                    'Flooring is progressing as planned. The team has '
-                    'completed the living area and is preparing the doorway '
-                    'edges.',
-                    style: TextStyle(
-                      color: c.textSecondary,
-                      fontSize: 9,
-                      height: 1.45,
-                    ),
-                  ),
-                  const SizedBox(height: 14),
-                  _coordinatorCard(context, c),
-                ],
-              ),
-            ),
-          ),
-          Padding(
-            padding: const EdgeInsets.fromLTRB(15, 0, 15, 12),
-            child: AppOutlineButton(
-              label: 'View full schedule',
-              icon: Icons.calendar_month_outlined,
-              onPressed: () {
-                Navigator.push(
-                  context,
-                  MaterialPageRoute(
-                    builder: (_) =>
-                        ProjectScheduleScreen(onNavigate: onNavigate),
-                  ),
-                );
+            child: FutureBuilder<List<Map<String, dynamic>>>(
+              future: _projectsFuture,
+              builder: (context, snapshot) {
+                if (snapshot.connectionState == ConnectionState.waiting) {
+                  return Center(child: CircularProgressIndicator(color: c.primary));
+                }
+                if (snapshot.hasError) {
+                  return _message(c, 'Unable to load projects', '${snapshot.error}\n\nNote: backend currently expects projects.user_id; API may need alignment.');
+                }
+                final projects = snapshot.data ?? const [];
+                if (projects.isEmpty) {
+                  return _message(c, 'No projects yet', 'Your project will appear here after your inquiry is approved and a project is created by DND.');
+                }
+                final project = projects.last;
+                final projectId = int.tryParse('${project['project_id'] ?? ''}');
+                return _ProjectDetail(project: project, projectId: projectId, onNavigate: widget.onNavigate);
               },
             ),
           ),
         ],
       ),
-      bottomNavigationBar: ClientBottomNav(
-        currentIndex: 2,
-        onTap: onNavigate ??
-            (_) => Navigator.of(context).popUntil((r) => r.isFirst),
-      ),
+      bottomNavigationBar: ClientBottomNav(currentIndex: 2, onTap: widget.onNavigate ?? (_) => Navigator.of(context).popUntil((r) => r.isFirst)),
     );
   }
 
-  Widget _overallCard(AppPalette c) {
-    return AppCard(
-      borderColor: c.primary,
-      color: c.primary.withOpacity(0.05),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-            crossAxisAlignment: CrossAxisAlignment.end,
-            children: [
-              Text(
-                'Overall progress',
-                style: TextStyle(color: c.text, fontSize: 10),
-              ),
-              Text(
-                '42%',
-                style: TextStyle(
-                  color: c.primary,
-                  fontSize: 30,
-                  fontWeight: FontWeight.w300,
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 8),
-          const AppProgressBar(value: 0.42),
-          const SizedBox(height: 14),
-          const KeyValueRow(label: 'Current stage', value: 'Interior finishes'),
-          const KeyValueRow(
-            label: 'Target completion',
-            value: '20 Nov 2026',
-            last: true,
-          ),
-          const SizedBox(height: 12),
-          Text(
-            'Verified by Marco Santos · 09 Nov, 8:20 AM',
-            style: TextStyle(color: c.textSecondary, fontSize: 7),
-          ),
-        ],
+  Widget _message(AppPalette c, String title, String body) {
+    return Center(
+      child: Padding(
+        padding: const EdgeInsets.all(24),
+        child: AppCard(
+          child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Text(title, style: TextStyle(color: c.text, fontSize: 13, fontWeight: FontWeight.w600)),
+            const SizedBox(height: 8),
+            Text(body, style: TextStyle(color: c.textSecondary, fontSize: 9, height: 1.5)),
+          ]),
+        ),
       ),
     );
   }
+}
 
-  Widget _phaseRow(AppPalette c, _Phase p) {
-    final done = p.percent == 100;
+class _ProjectDetail extends StatelessWidget {
+  final Map<String, dynamic> project;
+  final int? projectId;
+  final ValueChanged<int>? onNavigate;
+  const _ProjectDetail({required this.project, required this.projectId, required this.onNavigate});
 
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 12),
-      child: Row(
-        children: [
-          Icon(
-            done ? Icons.check_circle_outline : Icons.radio_button_unchecked,
-            size: 14,
-            color: done ? c.primary : c.textSecondary,
-          ),
-          const SizedBox(width: 10),
-          Expanded(
-            child: Text(
-              p.name,
-              style: TextStyle(color: c.text, fontSize: 9),
-            ),
-          ),
-          Text(
-            '${p.percent}%',
-            style: TextStyle(color: c.textSecondary, fontSize: 9),
-          ),
-        ],
-      ),
-    );
-  }
-
-  Widget _coordinatorCard(BuildContext context, AppPalette c) {
-    return AppCard(
-      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-      radius: 10,
-      child: Row(
-        children: [
-          Container(
-            width: 30,
-            height: 30,
-            alignment: Alignment.center,
-            decoration: BoxDecoration(
-              color: c.surfaceLight,
-              shape: BoxShape.circle,
-            ),
-            child: Text(
-              'MS',
-              style: TextStyle(color: c.text, fontSize: 8),
-            ),
-          ),
-          const SizedBox(width: 10),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  'Marco Santos',
-                  style: TextStyle(
-                    color: c.text,
-                    fontSize: 9,
-                    fontWeight: FontWeight.w500,
-                  ),
+  @override
+  Widget build(BuildContext context) {
+    final c = AppColors.of(context);
+    final name = (project['details'] ?? 'Project').toString();
+    final status = (project['project_status'] ?? 'Ongoing').toString();
+    final started = (project['date_started'] ?? '—').toString();
+    return SingleChildScrollView(
+      physics: const BouncingScrollPhysics(),
+      padding: const EdgeInsets.fromLTRB(15, 14, 15, 16),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
+          Text('PROJECT #${project['project_id'] ?? ''}', style: TextStyle(color: c.textSecondary, fontSize: 8, letterSpacing: 0.6)),
+          AppPill(label: status, color: status.toLowerCase() == 'completed' ? c.success : c.primary),
+        ]),
+        const SizedBox(height: 10),
+        Text(name, style: TextStyle(color: c.text, fontSize: 20, fontWeight: FontWeight.w600)),
+        const SizedBox(height: 4),
+        Text('Started: $started', style: TextStyle(color: c.textSecondary, fontSize: 9)),
+        const SizedBox(height: 16),
+        if (projectId == null)
+          NoteBox(text: 'Project ID is missing; cannot load progress logs.')
+        else
+          FutureBuilder<List<Map<String, dynamic>>>(
+            future: ProgressService.getProgress(projectId!),
+            builder: (context, snapshot) {
+              if (snapshot.connectionState == ConnectionState.waiting) {
+                return const Padding(padding: EdgeInsets.all(16), child: Center(child: CircularProgressIndicator()));
+              }
+              if (snapshot.hasError) {
+                return NoteBox(icon: Icons.error_outline, iconColor: c.error, text: 'Could not load progress: ${snapshot.error}');
+              }
+              final logs = snapshot.data ?? const [];
+              if (logs.isEmpty) return const NoteBox(text: 'No progress updates have been posted for this project yet.');
+              final latest = logs.last;
+              final percentRaw = latest['percent_complete'];
+              final percent = percentRaw is num ? percentRaw.toDouble() : double.tryParse('$percentRaw') ?? 0;
+              return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                AppCard(
+                  borderColor: c.primary,
+                  color: c.primary.withOpacity(0.05),
+                  child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                    Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, crossAxisAlignment: CrossAxisAlignment.end, children: [
+                      Text('Overall progress', style: TextStyle(color: c.text, fontSize: 10)),
+                      Text('${percent.toStringAsFixed(0)}%', style: TextStyle(color: c.primary, fontSize: 30, fontWeight: FontWeight.w300)),
+                    ]),
+                    const SizedBox(height: 8),
+                    AppProgressBar(value: (percent / 100).clamp(0, 1)),
+                    const SizedBox(height: 14),
+                    KeyValueRow(label: 'Latest update', value: (latest['date_logged'] ?? '—').toString(), last: true),
+                  ]),
                 ),
-                const SizedBox(height: 2),
-                Text(
-                  'DND project coordinator',
-                  style: TextStyle(color: c.textSecondary, fontSize: 8),
+                const SizedBox(height: 20),
+                const SectionLabel('Latest site update'),
+                const SizedBox(height: 10),
+                AppCard(child: Text((latest['progress_notes'] ?? '').toString(), style: TextStyle(color: c.textSecondary, fontSize: 9, height: 1.5))),
+                const SizedBox(height: 14),
+                AppOutlineButton(
+                  label: 'View schedule',
+                  icon: Icons.calendar_month_outlined,
+                  onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => ProjectScheduleScreen(onNavigate: onNavigate, projectId: projectId, projectName: name))),
                 ),
-              ],
-            ),
+              ]);
+            },
           ),
-          IconButton(
-            onPressed: () => showComingSoon(context, 'Messaging'),
-            icon: Icon(Icons.chat_bubble_outline, size: 16, color: c.primary),
-          ),
-        ],
-      ),
+      ]),
     );
   }
 }

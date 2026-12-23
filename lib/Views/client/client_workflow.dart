@@ -134,7 +134,7 @@ class EstimateQuotationScreen extends StatelessWidget {
                   ),
                   const SizedBox(height: 12),
                   AppOutlineButton(
-                    label: 'Request a revision',
+                    label: 'Request a revision (contact DND)',
                     icon: Icons.edit_outlined,
                     onPressed: () => showComingSoon(
                       context,

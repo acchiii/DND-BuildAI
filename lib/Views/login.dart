@@ -407,12 +407,12 @@ class _LoginScreenState extends State<LoginScreen> {
       if (!mounted) return;
 
       if (result['success'] == true) {
-        final role = _getUserRole(result['data']);
+        final role = (result['role'] as String?) ?? AuthService.roleFrom(result['data']);
         if (role == null) {
           _showMessage('Login response did not include a valid user role.');
           return;
         }
-        final displayName = _getUserName(result['data']) ?? 'there';
+        final displayName = (result['displayName'] as String?) ?? 'there';
 
         Navigator.pushReplacement(
           context,
@@ -437,64 +437,5 @@ class _LoginScreenState extends State<LoginScreen> {
         });
       }
     }
-  }
-
-  String? _getUserRole(Object? responseData) {
-    if (responseData is! Map<String, dynamic>) return null;
-
-    Object? role = responseData['role'];
-    final user = responseData['user'];
-    if (role == null && user is Map<String, dynamic>) {
-      role = user['role'];
-    }
-
-    final nestedData = responseData['data'];
-    if (role == null && nestedData is Map<String, dynamic>) {
-      role = nestedData['role'];
-      final nestedUser = nestedData['user'];
-      if (role == null && nestedUser is Map<String, dynamic>) {
-        role = nestedUser['role'];
-      }
-    }
-
-    return role is String && role.trim().isNotEmpty
-        ? role.trim().toLowerCase()
-        : null;
-  }
-
-  String? _getUserName(Object? responseData) {
-    if (responseData is! Map<String, dynamic>) return null;
-
-    final nestedData = responseData['data'];
-    final payload = nestedData is Map<String, dynamic>
-        ? nestedData
-        : responseData;
-    final user = payload['user'] ?? responseData['user'];
-
-    if (user is Map<String, dynamic>) {
-      final userName = _nameFromMap(user);
-      if (userName != null) return userName;
-    }
-
-    return _nameFromMap(payload) ?? _nameFromMap(responseData);
-  }
-
-  String? _nameFromMap(Map<String, dynamic> data) {
-    for (final key in ['name', 'full_name', 'display_name']) {
-      final value = data[key];
-      if (value is String && value.trim().isNotEmpty) {
-        return value.trim();
-      }
-    }
-
-    final firstName = data['first_name'] ?? data['firstName'];
-    final lastName = data['last_name'] ?? data['lastName'];
-    final nameParts = [firstName, lastName]
-        .whereType<String>()
-        .map((part) => part.trim())
-        .where((part) => part.isNotEmpty)
-        .toList();
-
-    return nameParts.isEmpty ? null : nameParts.join(' ');
   }
 }

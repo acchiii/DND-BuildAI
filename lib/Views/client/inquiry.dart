@@ -3,6 +3,9 @@ import 'dart:typed_data';
 import 'package:material_ui/material_ui.dart';
 import 'package:image_picker/image_picker.dart';
 
+import '../../Services/api_service.dart';
+import '../../Services/auth_service.dart';
+import '../../Services/inquiry_service.dart';
 import '../../theme/app_colors.dart';
 import '../../Widgets/client_bottom_nav.dart';
 import 'inquiry_status.dart';
@@ -19,38 +22,19 @@ class InquiryScreen extends StatefulWidget {
 class _InquiryScreenState extends State<InquiryScreen> {
   final _formKey = GlobalKey<FormState>();
 
-  final TextEditingController _subjectController = TextEditingController(
-    text: 'Living room finish revision',
-  );
+  final TextEditingController _subjectController = TextEditingController();
+  final TextEditingController _locationController = TextEditingController();
+  final TextEditingController _descriptionController = TextEditingController();
 
-  final TextEditingController _locationController = TextEditingController(
-    text: 'Mabolo, Pangda-it, Cebu City',
-  );
-
-  final TextEditingController _descriptionController = TextEditingController(
-    text:
-        "I'd like a warmer, minimalist finish for our living room. "
-        "Please explore oak flooring, neutral walls and warm lighting "
-        "without changing the room structure.",
-  );
-
-  String? _selectedProject = 'PRJ-026 · Rivera Residence';
-
-  String? _selectedService = 'Interior design & materials';
-
+  String _selectedService = 'Interior design & materials';
   final ImagePicker _imagePicker = ImagePicker();
 
   String? _selectedFile;
+  String? _selectedFilePath;
   Uint8List? _selectedImageBytes;
-
   bool _isSubmitting = false;
 
-  final List<String> _projects = [
-    'PRJ-026 · Rivera Residence',
-    'PRJ-027 · Sample Project',
-  ];
-
-  final List<String> _services = [
+  final List<String> _services = const [
     'Interior design & materials',
     'New construction',
     'Home renovation',
@@ -66,6 +50,12 @@ class _InquiryScreenState extends State<InquiryScreen> {
     super.dispose();
   }
 
+  void _showMessage(String message) {
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(content: Text(message), behavior: SnackBarBehavior.floating),
+    );
+  }
+
   Future<void> _pickReferenceImage() async {
     final image = await _imagePicker.pickImage(
       source: ImageSource.gallery,
@@ -79,12 +69,15 @@ class _InquiryScreenState extends State<InquiryScreen> {
 
     setState(() {
       _selectedFile = image.name;
+      _selectedFilePath = image.path;
       _selectedImageBytes = imageBytes;
     });
   }
 
   Future<void> _submitInquiry() async {
-    if (!_formKey.currentState!.validate()) {
+    if (!_formKey.currentState!.validate()) return;
+    if (_selectedImageBytes == null && _selectedFilePath == null) {
+      _showMessage('Please select a room/reference photo.');
       return;
     }
 
@@ -92,177 +85,157 @@ class _InquiryScreenState extends State<InquiryScreen> {
       _isSubmitting = true;
     });
 
-    // Connect your inquiry API here.
+    try {
+      final user = await AuthService.getUser(refresh: true) ?? await AuthService.getCachedUser();
+      final userId = AuthService.userIdFrom(user == null ? null : {'user': user});
+      if (userId == null) {
+        _showMessage('Your session expired. Please sign in again.');
+        return;
+      }
 
-    await Future.delayed(Duration(seconds: 1));
+      final photoPath = await ImageService.uploadImage(
+        userId: userId,
+        folder: 'inquiries',
+        bytes: _selectedImageBytes,
+        filePath: _selectedFilePath,
+        filename: _selectedFile ?? 'inquiry.jpg',
+      );
 
-    if (!mounted) return;
+      final subject = _subjectController.text.trim();
+      final description = _descriptionController.text.trim();
+      final projectType = subject.isEmpty ? _selectedService : '$_selectedService - $subject';
 
-    setState(() {
-      _isSubmitting = false;
-    });
+      final result = await InquiryService.createInquiry(
+        userId: userId,
+        projectType: projectType,
+        preferredLocation: _locationController.text.trim(),
+        description: description,
+        roomPhotoPath: photoPath,
+        status: 'Pending',
+      );
 
-    Navigator.pushReplacement(
-      context,
-      MaterialPageRoute(
-        builder: (_) => InquiryStatusScreen(
-          onNavigate: widget.onNavigate,
-          subject: _subjectController.text.trim(),
-          project: _selectedProject ?? 'New project',
-          service: _selectedService ?? 'Other services',
-          location: _locationController.text.trim(),
-          description: _descriptionController.text.trim(),
-          referenceFileName: _selectedFile,
+      if (!mounted) return;
+      final created = ApiService.unwrapData(result);
+      Navigator.pushReplacement(
+        context,
+        MaterialPageRoute(
+          builder: (_) => InquiryStatusScreen(
+            onNavigate: widget.onNavigate,
+            subject: subject.isEmpty ? _selectedService : subject,
+            project: 'New inquiry',
+            service: _selectedService,
+            location: _locationController.text.trim(),
+            description: description,
+            referenceFileName: _selectedFile,
+            status: (created['status'] ?? 'Pending').toString(),
+            inquiryId: created['inquiry_id']?.toString(),
+            dateSubmitted: created['date_submitted']?.toString(),
+          ),
         ),
-      ),
-    );
+      );
+    } on ApiException catch (e) {
+      if (!mounted) return;
+      _showMessage(e.message);
+    } catch (e) {
+      if (!mounted) return;
+      _showMessage('Unable to submit inquiry: $e');
+    } finally {
+      if (mounted) {
+        setState(() {
+          _isSubmitting = false;
+        });
+      }
+    }
   }
 
   @override
   Widget build(BuildContext context) {
     return Scaffold(
       backgroundColor: AppColors.of(context).background,
-
       body: SafeArea(
         child: Column(
           children: [
-            // ==========================================
-            // FIXED TOP BAR
-            // ==========================================
-
             _buildTopBar(),
-
-            // ==========================================
-            // SCROLLABLE FORM CONTENT
-            // ==========================================
             Expanded(
               child: SingleChildScrollView(
-                physics: BouncingScrollPhysics(),
+                physics: const BouncingScrollPhysics(),
                 padding: const EdgeInsets.fromLTRB(15, 10, 15, 20),
-
                 child: Form(
                   key: _formKey,
-
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      // Description
                       Text(
-                        'Share what you have in mind. A DND coordinator '
-                        'will review your request.',
+                        'Share what you have in mind. A DND coordinator will review your request.',
                         style: TextStyle(
                           color: AppColors.of(context).textSecondary,
                           fontSize: 10,
                           height: 1.5,
                         ),
                       ),
-
-                      SizedBox(height: 20),
-
-                      // ==================================
-                      // RELATED PROJECT
-                      // ==================================
-                      _buildLabel('Related project'),
-
-                      SizedBox(height: 7),
-
-                      _buildDropdown(
-                        value: _selectedProject,
-                        items: _projects,
-                        onChanged: (value) {
-                          setState(() {
-                            _selectedProject = value;
-                          });
-                        },
-                      ),
-
-                      SizedBox(height: 15),
-
-                      // ==================================
-                      // SERVICE NEEDED
-                      // ==================================
+                      const SizedBox(height: 20),
                       _buildLabel('Service needed'),
-
-                      SizedBox(height: 7),
-
+                      const SizedBox(height: 7),
                       _buildDropdown(
                         value: _selectedService,
                         items: _services,
                         onChanged: (value) {
                           setState(() {
-                            _selectedService = value;
+                            _selectedService = value ?? _selectedService;
                           });
                         },
                       ),
-
-                      SizedBox(height: 15),
-
-                      // ==================================
-                      // INQUIRY SUBJECT
-                      // ==================================
+                      const SizedBox(height: 15),
                       _buildLabel('Inquiry subject'),
-
-                      SizedBox(height: 7),
-
+                      const SizedBox(height: 7),
                       _buildTextField(
                         controller: _subjectController,
                         hint: 'Enter inquiry subject',
+                        validator: (value) {
+                          if (value == null || value.trim().isEmpty) {
+                            return 'Please enter an inquiry subject.';
+                          }
+                          return null;
+                        },
                       ),
-
-                      SizedBox(height: 15),
-
-                      // ==================================
-                      // PROJECT LOCATION
-                      // ==================================
+                      const SizedBox(height: 15),
                       _buildLabel('Project location'),
-
-                      SizedBox(height: 7),
-
+                      const SizedBox(height: 7),
                       _buildTextField(
                         controller: _locationController,
                         hint: 'Enter project location',
                         suffixIcon: Icons.location_on_outlined,
+                        validator: (value) {
+                          if (value == null || value.trim().isEmpty) {
+                            return 'Please enter the project location.';
+                          }
+                          return null;
+                        },
                       ),
-
-                      SizedBox(height: 15),
-
-                      // ==================================
-                      // DESCRIPTION
-                      // ==================================
+                      const SizedBox(height: 15),
                       _buildLabel('Tell us more'),
-
-                      SizedBox(height: 7),
-
+                      const SizedBox(height: 7),
                       _buildTextField(
                         controller: _descriptionController,
                         hint: 'Describe your project...',
                         maxLines: 6,
+                        validator: (value) {
+                          if (value == null || value.trim().isEmpty) {
+                            return 'Please describe your request.';
+                          }
+                          return null;
+                        },
                       ),
-
-                      SizedBox(height: 15),
-
-                      // ==================================
-                      // REFERENCE FILES
-                      // ==================================
-                      _buildLabel('Reference files · optional'),
-
-                      SizedBox(height: 8),
-
+                      const SizedBox(height: 15),
+                      _buildLabel('Reference photo'),
+                      const SizedBox(height: 8),
                       if (_selectedFile != null && _selectedImageBytes != null)
-                        _buildAttachment(
-                          fileName: _selectedFile!,
-                          imageBytes: _selectedImageBytes!,
-                        ),
-
-                      SizedBox(height: 8),
-
+                        _buildAttachment(fileName: _selectedFile!, imageBytes: _selectedImageBytes!),
+                      const SizedBox(height: 8),
                       GestureDetector(
                         onTap: _pickReferenceImage,
-
                         child: Text(
-                          _selectedFile == null
-                              ? '+ Choose an image'
-                              : '+ Replace image',
+                          _selectedFile == null ? '+ Choose an image' : '+ Replace image',
                           style: TextStyle(
                             color: AppColors.of(context).primary,
                             fontSize: 9,
@@ -270,96 +243,63 @@ class _InquiryScreenState extends State<InquiryScreen> {
                           ),
                         ),
                       ),
-
-                      SizedBox(height: 18),
-
-                      // ==================================
-                      // INFORMATION NOTICE
-                      // ==================================
+                      const SizedBox(height: 18),
                       Container(
                         width: double.infinity,
                         padding: const EdgeInsets.all(12),
-
                         decoration: BoxDecoration(
                           color: AppColors.of(context).surface,
                           borderRadius: BorderRadius.circular(12),
                         ),
-
                         child: Row(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
-                            Icon(
-                              Icons.notifications_none,
-                              color: AppColors.of(context).textSecondary,
-                              size: 16,
-                            ),
-
-                            SizedBox(width: 9),
-
+                            Icon(Icons.notifications_none, color: AppColors.of(context).textSecondary, size: 16),
+                            const SizedBox(width: 9),
                             Expanded(
                               child: Text(
-                                'Updates appear in your in-app inbox. '
-                                'DND typically reviews inquiries within '
-                                '1–2 business days.',
-                                style: TextStyle(
-                                  color: AppColors.of(context).textSecondary,
-                                  fontSize: 9,
-                                  height: 1.5,
-                                ),
+                                'Updates appear in your in-app inbox. DND typically reviews inquiries within 1–2 business days.',
+                                style: TextStyle(color: AppColors.of(context).textSecondary, fontSize: 9, height: 1.5),
                               ),
                             ),
                           ],
                         ),
                       ),
-
-                      SizedBox(height: 18),
-
-                      // ==================================
-                      // SUBMIT BUTTON
-                      // ==================================
+                      const SizedBox(height: 18),
                       SizedBox(
                         width: double.infinity,
                         height: 46,
-
                         child: ElevatedButton(
                           onPressed: _isSubmitting ? null : _submitInquiry,
-
                           style: ElevatedButton.styleFrom(
                             backgroundColor: AppColors.of(context).primary,
                             foregroundColor: AppColors.of(context).black,
                             elevation: 0,
-                            shape: RoundedRectangleBorder(
-                              borderRadius: BorderRadius.circular(7),
-                            ),
+                            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(7)),
                           ),
-
                           child: _isSubmitting
                               ? SizedBox(
                                   height: 20,
                                   width: 20,
-                                  child: CircularProgressIndicator(
-                                    strokeWidth: 2,
-                                    color: AppColors.of(context).black,
-                                  ),
+                                  child: CircularProgressIndicator(strokeWidth: 2, color: AppColors.of(context).black),
                                 )
-                              : Row(
+                              : const Row(
                                   mainAxisAlignment: MainAxisAlignment.center,
                                   children: [
                                     Icon(Icons.send_outlined, size: 15),
                                     SizedBox(width: 8),
-                                    Text(
-                                      'Submit inquiry',
-                                      style: TextStyle(
-                                        fontSize: 11,
-                                        fontWeight: FontWeight.w600,
-                                      ),
-                                    ),
+                                    Text('Submit inquiry', style: TextStyle(fontSize: 11, fontWeight: FontWeight.w600)),
                                   ],
                                 ),
                         ),
                       ),
-
-                      SizedBox(height: 12),
+                      const SizedBox(height: 14),
+                      Center(
+                        child: Text(
+                          'Your inquiry will appear in your inbox once reviewed.',
+                          style: TextStyle(color: AppColors.of(context).textSecondary, fontSize: 9),
+                        ),
+                      ),
                     ],
                   ),
                 ),
@@ -368,293 +308,115 @@ class _InquiryScreenState extends State<InquiryScreen> {
           ],
         ),
       ),
-
-      // ================================================
-      // FIXED REUSABLE BOTTOM NAVIGATION
-      // ================================================
       bottomNavigationBar: ClientBottomNav(
         currentIndex: 0,
-        onTap: widget.onNavigate ??
-            (_) => Navigator.of(context).popUntil((route) => route.isFirst),
+        onTap: widget.onNavigate ?? (_) => Navigator.of(context).popUntil((route) => route.isFirst),
       ),
     );
   }
 
-  // ==================================================
-  // TOP BAR
-  // ==================================================
-
   Widget _buildTopBar() {
-    return Container(
-      height: 48,
-      padding: const EdgeInsets.symmetric(horizontal: 10),
-
-      decoration: BoxDecoration(color: AppColors.of(context).background),
-
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(8, 8, 8, 6),
       child: Row(
         children: [
           IconButton(
-            onPressed: () {
-              Navigator.pop(context);
-            },
-
-            icon: Icon(
-              Icons.arrow_back,
-              color: AppColors.of(context).text,
-              size: 19,
-            ),
-
-            padding: EdgeInsets.zero,
-            constraints: BoxConstraints(minWidth: 32, minHeight: 40),
+            onPressed: () => Navigator.maybePop(context),
+            icon: Icon(Icons.arrow_back, color: AppColors.of(context).text, size: 20),
           ),
-
-          SizedBox(width: 5),
-
           Expanded(
-            child: Text(
-              "Let's talk about your space",
-              style: TextStyle(
-                color: AppColors.of(context).text,
-                fontSize: 14,
-                fontWeight: FontWeight.w500,
-              ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  'CLIENT INQUIRY',
+                  style: TextStyle(color: AppColors.of(context).textSecondary, fontSize: 7, letterSpacing: 1.3, fontWeight: FontWeight.w500),
+                ),
+                const SizedBox(height: 2),
+                Text('Send an inquiry', style: TextStyle(color: AppColors.of(context).text, fontSize: 14, fontWeight: FontWeight.w500)),
+              ],
             ),
           ),
-
-          IconButton(
-            onPressed: () {
-              showModalBottomSheet(
-                context: context,
-                backgroundColor: AppColors.of(context).surface,
-                builder: (context) {
-                  return SafeArea(
-                    child: ListTile(
-                      leading: Icon(
-                        Icons.help_outline,
-                        color: AppColors.of(context).primary,
-                      ),
-                      title: Text(
-                        'Inquiry help',
-                        style: TextStyle(color: AppColors.of(context).text),
-                      ),
-                      onTap: () => Navigator.pop(context),
-                    ),
-                  );
-                },
-              );
-            },
-
-            icon: Icon(
-              Icons.more_horiz,
-              color: AppColors.of(context).text,
-              size: 21,
-            ),
-          ),
+          Icon(Icons.more_horiz, color: AppColors.of(context).text, size: 20),
+          const SizedBox(width: 8),
         ],
       ),
     );
   }
 
-  // ==================================================
-  // LABEL
-  // ==================================================
-
   Widget _buildLabel(String text) {
-    return Text(
-      text,
-      style: TextStyle(
-        color: AppColors.of(context).text,
-        fontSize: 10,
-        fontWeight: FontWeight.w500,
-      ),
-    );
+    return Text(text, style: TextStyle(color: AppColors.of(context).text, fontSize: 10, fontWeight: FontWeight.w500));
   }
 
-  // ==================================================
-  // DROPDOWN
-  // ==================================================
-
-  Widget _buildDropdown({
-    required String? value,
-    required List<String> items,
-    required ValueChanged<String?> onChanged,
-  }) {
+  Widget _buildDropdown({required String value, required List<String> items, required ValueChanged<String?> onChanged}) {
     return DropdownButtonFormField<String>(
-      initialValue: value,
-      isExpanded: true,
-
+      value: value,
       dropdownColor: AppColors.of(context).surface,
-
-      icon: Icon(
-        Icons.keyboard_arrow_down,
-        color: AppColors.of(context).textSecondary,
-        size: 19,
-      ),
-
+      icon: Icon(Icons.keyboard_arrow_down, color: AppColors.of(context).textSecondary),
       style: TextStyle(color: AppColors.of(context).text, fontSize: 10),
-
-      decoration: InputDecoration(
-        filled: true,
-        fillColor: AppColors.of(context).surface,
-
-        contentPadding: const EdgeInsets.symmetric(
-          horizontal: 11,
-          vertical: 13,
-        ),
-
-        enabledBorder: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(8),
-          borderSide: BorderSide(color: AppColors.of(context).border),
-        ),
-
-        focusedBorder: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(8),
-          borderSide: BorderSide(color: AppColors.of(context).primary),
-        ),
-      ),
-
-      items: items.map((item) {
-        return DropdownMenuItem<String>(
-          value: item,
-          child: Text(item, overflow: TextOverflow.ellipsis),
-        );
-      }).toList(),
-
+      decoration: _fieldDecoration(),
+      items: items.map((item) => DropdownMenuItem<String>(value: item, child: Text(item))).toList(),
       onChanged: onChanged,
     );
   }
-
-  // ==================================================
-  // TEXT FIELD
-  // ==================================================
 
   Widget _buildTextField({
     required TextEditingController controller,
     required String hint,
     int maxLines = 1,
     IconData? suffixIcon,
+    String? Function(String?)? validator,
   }) {
     return TextFormField(
       controller: controller,
       maxLines: maxLines,
-
       style: TextStyle(color: AppColors.of(context).text, fontSize: 10),
-
-      validator: (value) {
-        if (value == null || value.trim().isEmpty) {
-          return 'This field is required.';
-        }
-        return null;
-      },
-
-      decoration: InputDecoration(
-        hintText: hint,
-
-        hintStyle: TextStyle(
-          color: AppColors.of(context).textSecondary,
-          fontSize: 10,
-        ),
-
-        filled: true,
-        fillColor: AppColors.of(context).surface,
-
-        suffixIcon: suffixIcon != null
-            ? Icon(suffixIcon, color: AppColors.of(context).textSecondary, size: 17)
-            : null,
-
-        contentPadding: const EdgeInsets.symmetric(
-          horizontal: 11,
-          vertical: 13,
-        ),
-
-        enabledBorder: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(8),
-          borderSide: BorderSide(color: AppColors.of(context).border),
-        ),
-
-        focusedBorder: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(8),
-          borderSide: BorderSide(color: AppColors.of(context).primary, width: 1),
-        ),
-
-        errorBorder: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(8),
-          borderSide: BorderSide(color: AppColors.of(context).error),
-        ),
-
-        focusedErrorBorder: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(8),
-          borderSide: BorderSide(color: AppColors.of(context).error),
-        ),
-      ),
+      validator: validator ??
+          (value) {
+            if (value == null || value.trim().isEmpty) return 'This field is required.';
+            return null;
+          },
+      decoration: _fieldDecoration(hint: hint, suffixIcon: suffixIcon),
     );
   }
 
-  // ==================================================
-  // ATTACHMENT
-  // ==================================================
+  InputDecoration _fieldDecoration({String? hint, IconData? suffixIcon}) {
+    return InputDecoration(
+      hintText: hint,
+      hintStyle: TextStyle(color: AppColors.of(context).textSecondary, fontSize: 10),
+      filled: true,
+      fillColor: AppColors.of(context).surface,
+      contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 13),
+      suffixIcon: suffixIcon != null ? Icon(suffixIcon, color: AppColors.of(context).textSecondary, size: 17) : null,
+      enabledBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(8), borderSide: BorderSide(color: AppColors.of(context).border)),
+      focusedBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(8), borderSide: BorderSide(color: AppColors.of(context).primary)),
+      errorBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(8), borderSide: BorderSide(color: AppColors.of(context).error)),
+      focusedErrorBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(8), borderSide: BorderSide(color: AppColors.of(context).error)),
+    );
+  }
 
-  Widget _buildAttachment({
-    required String fileName,
-    required Uint8List imageBytes,
-  }) {
+  Widget _buildAttachment({required String fileName, required Uint8List imageBytes}) {
     return Container(
-      padding: const EdgeInsets.all(9),
-
-      decoration: BoxDecoration(
-        color: AppColors.of(context).surface,
-        borderRadius: BorderRadius.circular(9),
-        border: Border.all(color: AppColors.of(context).border.withOpacity(0.5)),
-      ),
-
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
+      width: double.infinity,
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+      decoration: BoxDecoration(color: AppColors.of(context).surface, borderRadius: BorderRadius.circular(8)),
+      child: Row(
         children: [
           ClipRRect(
-            borderRadius: BorderRadius.circular(7),
-            child: Image.memory(
-              imageBytes,
-              height: 160,
-              width: double.infinity,
-              fit: BoxFit.cover,
-            ),
+            borderRadius: BorderRadius.circular(6),
+            child: Image.memory(imageBytes, width: 40, height: 40, fit: BoxFit.cover),
           ),
-          SizedBox(height: 5),
-          Row(
-            children: [
-              Icon(
-                Icons.image_outlined,
-                color: AppColors.of(context).primary,
-                size: 18,
-              ),
-              SizedBox(width: 8),
-              Expanded(
-                child: Text(
-                  fileName,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: TextStyle(
-                    color: AppColors.of(context).text,
-                    fontSize: 9,
-                  ),
-                ),
-              ),
-              IconButton(
-                onPressed: () {
-                  setState(() {
-                    _selectedFile = null;
-                    _selectedImageBytes = null;
-                  });
-                },
-                icon: Icon(
-                  Icons.close,
-                  color: AppColors.of(context).textSecondary,
-                  size: 16,
-                ),
-                constraints: BoxConstraints(minWidth: 25, minHeight: 25),
-                padding: EdgeInsets.zero,
-              ),
-            ],
+          const SizedBox(width: 10),
+          Expanded(child: Text(fileName, style: TextStyle(color: AppColors.of(context).textSecondary, fontSize: 8))),
+          GestureDetector(
+            onTap: () {
+              setState(() {
+                _selectedFile = null;
+                _selectedFilePath = null;
+                _selectedImageBytes = null;
+              });
+            },
+            child: Icon(Icons.close, size: 14, color: AppColors.of(context).textSecondary),
           ),
         ],
       ),

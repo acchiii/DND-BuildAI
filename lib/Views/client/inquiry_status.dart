@@ -23,39 +23,38 @@ class InquiryStatusScreen extends StatelessWidget {
   final String location;
   final String description;
   final String? referenceFileName;
+  final String status;
+  final String? inquiryId;
+  final String? dateSubmitted;
 
   const InquiryStatusScreen({
     super.key,
     this.onNavigate,
-    this.subject = 'Living room finish revision',
-    this.project = 'Rivera Residence',
-    this.service = 'Interior design & materials',
-    this.location = 'Mabolo, Pangda-it, Cebu City',
-    this.description =
-        "I'd like a warm, minimalist finish for our living room. "
-        'Please explore oak flooring, neutral walls and warm lighting '
-        'without changing the room structure.',
-    this.referenceFileName = 'living-room-reference.jpg',
+    this.subject = 'Inquiry',
+    this.project = 'New project',
+    this.service = 'Service',
+    this.location = '',
+    this.description = '',
+    this.referenceFileName,
+    this.status = 'Pending',
+    this.inquiryId,
+    this.dateSubmitted,
   });
 
-  static const List<_TimelineEntry> _timeline = [
-    _TimelineEntry('Inquiry received', '06 Nov · 10:24 AM', _StepState.done),
-    _TimelineEntry(
-      'Assigned to Marco Santos',
-      '07 Nov · DND project coordinator',
-      _StepState.done,
-    ),
-    _TimelineEntry(
-      'Design & materials review',
-      '09 Nov · Your request is being reviewed',
-      _StepState.done,
-    ),
-    _TimelineEntry(
-      'DND response',
-      'Expected by 10 Nov · in-app update',
-      _StepState.pending,
-    ),
-  ];
+  List<_TimelineEntry> get _timeline {
+    final normalized = status.toLowerCase();
+    final reviewed = normalized == 'approved' || normalized == 'declined';
+    return [
+      _TimelineEntry('Inquiry received', dateSubmitted ?? 'Submitted', _StepState.done),
+      _TimelineEntry('Assigned for review', 'DND project coordinator', reviewed ? _StepState.done : _StepState.pending),
+      _TimelineEntry('Design & materials review', reviewed ? 'Review completed' : 'Your request is being reviewed', reviewed ? _StepState.done : _StepState.pending),
+      _TimelineEntry(
+        normalized == 'approved' ? 'Inquiry approved' : normalized == 'declined' ? 'Inquiry declined' : 'DND response',
+        normalized == 'pending' ? 'Expected in-app update' : 'Status updated',
+        reviewed ? _StepState.done : _StepState.pending,
+      ),
+    ];
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -65,8 +64,8 @@ class InquiryStatusScreen extends StatelessWidget {
       backgroundColor: c.background,
       body: Column(
         children: [
-          const ScreenHeader(
-            eyebrow: 'CLIENT · INQ-026-014',
+          ScreenHeader(
+            eyebrow: inquiryId == null ? 'CLIENT · INQUIRY' : 'CLIENT · INQ-$inquiryId',
             title: 'Inquiry details',
           ),
           Expanded(
@@ -81,29 +80,20 @@ class InquiryStatusScreen extends StatelessWidget {
                   const SectionLabel('Your request'),
                   const SizedBox(height: 8),
                   Text(
-                    description,
-                    style: TextStyle(
-                      color: c.textSecondary,
-                      fontSize: 10,
-                      height: 1.5,
-                    ),
+                    description.isEmpty ? 'No description provided.' : description,
+                    style: TextStyle(color: c.textSecondary, fontSize: 10, height: 1.5),
                   ),
                   const SizedBox(height: 10),
                   if (referenceFileName != null) ...[
                     Row(
                       children: [
-                        Icon(
-                          Icons.attach_file,
-                          size: 13,
-                          color: c.textSecondary,
-                        ),
+                        Icon(Icons.attach_file, size: 13, color: c.textSecondary),
                         const SizedBox(width: 6),
                         Flexible(
                           child: Text(
                             referenceFileName!,
                             overflow: TextOverflow.ellipsis,
-                            style:
-                                TextStyle(color: c.textSecondary, fontSize: 8),
+                            style: TextStyle(color: c.textSecondary, fontSize: 8),
                           ),
                         ),
                       ],
@@ -121,17 +111,8 @@ class InquiryStatusScreen extends StatelessWidget {
                     icon: Icons.crop_free_rounded,
                     onPressed: () => Navigator.push(
                       context,
-                      MaterialPageRoute(
-                        builder: (_) =>
-                            RoomUploadScreen(onNavigate: onNavigate),
-                      ),
+                      MaterialPageRoute(builder: (_) => RoomUploadScreen(onNavigate: onNavigate)),
                     ),
-                  ),
-                  const SizedBox(height: 10),
-                  AppOutlineButton(
-                    label: 'Add a message',
-                    icon: Icons.chat_bubble_outline,
-                    onPressed: () {},
                   ),
                 ],
               ),
@@ -141,8 +122,7 @@ class InquiryStatusScreen extends StatelessWidget {
       ),
       bottomNavigationBar: ClientBottomNav(
         currentIndex: 0,
-        onTap: onNavigate ??
-            (_) => Navigator.of(context).popUntil((r) => r.isFirst),
+        onTap: onNavigate ?? (_) => Navigator.of(context).popUntil((r) => r.isFirst),
       ),
     );
   }
@@ -160,28 +140,17 @@ class InquiryStatusScreen extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Text(
-            'SUBMITTED 06 NOV 2026',
-            style: TextStyle(
-              color: c.textSecondary,
-              fontSize: 7,
-              letterSpacing: 0.6,
-            ),
+            'STATUS · ${status.toUpperCase()}',
+            style: TextStyle(color: c.textSecondary, fontSize: 7, letterSpacing: 0.6),
           ),
           const SizedBox(height: 10),
-          Text(
-            subject,
-            style: TextStyle(
-              color: c.text,
-              fontSize: 15,
-              fontWeight: FontWeight.w600,
-            ),
-          ),
+          Text(subject, style: TextStyle(color: c.text, fontSize: 15, fontWeight: FontWeight.w600)),
           const SizedBox(height: 12),
           _kv(c, 'Project', project),
           const SizedBox(height: 8),
           _kv(c, 'Service', service),
           const SizedBox(height: 8),
-          _kv(c, 'Location', location),
+          _kv(c, 'Location', location.isEmpty ? '—' : location),
         ],
       ),
     );
@@ -192,13 +161,9 @@ class InquiryStatusScreen extends StatelessWidget {
       mainAxisAlignment: MainAxisAlignment.spaceBetween,
       children: [
         Text(k, style: TextStyle(color: c.textSecondary, fontSize: 9)),
-        Text(
-          v,
-          style: TextStyle(
-            color: c.text,
-            fontSize: 9,
-            fontWeight: FontWeight.w500,
-          ),
+        const SizedBox(width: 12),
+        Flexible(
+          child: Text(v, textAlign: TextAlign.right, style: TextStyle(color: c.text, fontSize: 9, fontWeight: FontWeight.w500)),
         ),
       ],
     );
@@ -206,7 +171,6 @@ class InquiryStatusScreen extends StatelessWidget {
 
   Widget _timelineRow(AppPalette c, _TimelineEntry e) {
     final done = e.state == _StepState.done;
-
     return Padding(
       padding: const EdgeInsets.only(bottom: 14),
       child: Row(
@@ -215,34 +179,17 @@ class InquiryStatusScreen extends StatelessWidget {
           Container(
             width: 22,
             height: 22,
-            decoration: BoxDecoration(
-              shape: BoxShape.circle,
-              color: done ? c.primary.withOpacity(0.18) : c.surfaceLight,
-            ),
-            child: Icon(
-              done ? Icons.check : Icons.schedule,
-              size: 12,
-              color: done ? c.primary : c.textSecondary,
-            ),
+            decoration: BoxDecoration(shape: BoxShape.circle, color: done ? c.primary.withOpacity(0.18) : c.surfaceLight),
+            child: Icon(done ? Icons.check : Icons.schedule, size: 12, color: done ? c.primary : c.textSecondary),
           ),
           const SizedBox(width: 12),
           Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text(
-                  e.title,
-                  style: TextStyle(
-                    color: c.text,
-                    fontSize: 10,
-                    fontWeight: FontWeight.w500,
-                  ),
-                ),
+                Text(e.title, style: TextStyle(color: c.text, fontSize: 10, fontWeight: FontWeight.w500)),
                 const SizedBox(height: 3),
-                Text(
-                  e.subtitle,
-                  style: TextStyle(color: c.textSecondary, fontSize: 8),
-                ),
+                Text(e.subtitle, style: TextStyle(color: c.textSecondary, fontSize: 8)),
               ],
             ),
           ),
@@ -255,36 +202,12 @@ class InquiryStatusScreen extends StatelessWidget {
     return Container(
       width: double.infinity,
       padding: const EdgeInsets.all(14),
-      decoration: BoxDecoration(
-        color: c.surface,
-        borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: c.border.withOpacity(0.4)),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            children: [
-              Icon(Icons.chat_bubble_outline, size: 13, color: c.primary),
-              const SizedBox(width: 8),
-              Text(
-                'Marco Santos · DND coordinator',
-                style: TextStyle(color: c.textSecondary, fontSize: 8),
-              ),
-            ],
-          ),
-          const SizedBox(height: 12),
-          Text(
-            "We're checking available finishes from Vic Enterprises. "
-            'Your room structure will remain unchanged.',
-            style: TextStyle(color: c.text, fontSize: 9, height: 1.45),
-          ),
-          const SizedBox(height: 10),
-          Text(
-            '09 Nov · 9:15 AM',
-            style: TextStyle(color: c.textSecondary, fontSize: 7),
-          ),
-        ],
+      decoration: BoxDecoration(color: c.surface, borderRadius: BorderRadius.circular(12)),
+      child: Text(
+        status.toLowerCase() == 'pending'
+            ? 'DND has received your inquiry. You will get an in-app update when it is reviewed.'
+            : 'This inquiry status was updated by DND.',
+        style: TextStyle(color: c.textSecondary, fontSize: 9, height: 1.5),
       ),
     );
   }

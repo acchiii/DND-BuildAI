@@ -1,137 +1,91 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../../Services/auth_service.dart';
+import '../../Services/project_service.dart';
 import '../../Widgets/client_bottom_nav.dart';
 import '../../Widgets/client_widgets.dart';
 import '../../Widgets/design_widgets.dart';
 import '../../theme/app_colors.dart';
-import 'client_workflow.dart';
-import 'inquiry_status.dart';
-import 'project_progress.dart';
 
-class ClientNotificationsScreen extends StatelessWidget {
+class ClientNotificationsScreen extends StatefulWidget {
   final ValueChanged<int>? onNavigate;
-
   const ClientNotificationsScreen({super.key, this.onNavigate});
+
+  @override
+  State<ClientNotificationsScreen> createState() => _ClientNotificationsScreenState();
+}
+
+class _ClientNotificationsScreenState extends State<ClientNotificationsScreen> {
+  late Future<List<Map<String, dynamic>>> _future;
+
+  @override
+  void initState() {
+    super.initState();
+    _future = _load();
+  }
+
+  Future<List<Map<String, dynamic>>> _load() async {
+    final user = await AuthService.getUser() ?? await AuthService.getCachedUser();
+    final userId = AuthService.userIdFrom(user == null ? null : {'user': user});
+    if (userId == null) return [];
+    return NotificationService.getNotifications(userId);
+  }
 
   @override
   Widget build(BuildContext context) {
     final c = AppColors.of(context);
-
     return Scaffold(
       backgroundColor: c.background,
       body: Column(
         children: [
-          const ScreenHeader(
-            eyebrow: 'CLIENT · INBOX',
-            title: 'Notifications',
-          ),
+          const ScreenHeader(eyebrow: 'CLIENT · INBOX', title: 'Notifications'),
           Expanded(
-            child: ListView(
-              physics: const BouncingScrollPhysics(),
-              padding: const EdgeInsets.fromLTRB(15, 16, 15, 20),
-              children: [
-                Text(
-                  'Recent updates',
-                  style: TextStyle(
-                    color: c.text,
-                    fontSize: 13,
-                    fontWeight: FontWeight.w600,
+            child: FutureBuilder<List<Map<String, dynamic>>>(
+              future: _future,
+              builder: (context, snapshot) {
+                if (snapshot.connectionState == ConnectionState.waiting) {
+                  return Center(child: CircularProgressIndicator(color: c.primary));
+                }
+                if (snapshot.hasError) {
+                  return Center(child: Padding(padding: const EdgeInsets.all(24), child: Text('Unable to load notifications.\n${snapshot.error}', style: TextStyle(color: c.textSecondary, fontSize: 10), textAlign: TextAlign.center)));
+                }
+                final items = snapshot.data ?? const [];
+                if (items.isEmpty) {
+                  return Center(child: Text('No notifications yet.', style: TextStyle(color: c.textSecondary, fontSize: 10)));
+                }
+                return RefreshIndicator(
+                  onRefresh: () async { setState(() { _future = _load(); }); await _future; },
+                  child: ListView.separated(
+                    physics: const AlwaysScrollableScrollPhysics(parent: BouncingScrollPhysics()),
+                    padding: const EdgeInsets.fromLTRB(15, 16, 15, 20),
+                    itemCount: items.length,
+                    separatorBuilder: (_, __) => const SizedBox(height: 9),
+                    itemBuilder: (context, index) {
+                      final n = items[index];
+                      final title = (n['notification_title'] ?? 'Notification').toString();
+                      final msg = (n['notification_message'] ?? '').toString();
+                      final type = (n['notification_type'] ?? '').toString();
+                      return AppCard(
+                        padding: const EdgeInsets.all(13),
+                        child: Row(children: [
+                          Icon(Icons.notifications_none_rounded, size: 18, color: c.primary),
+                          const SizedBox(width: 11),
+                          Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                            Text(title, style: TextStyle(color: c.text, fontSize: 9, fontWeight: FontWeight.w500)),
+                            const SizedBox(height: 5),
+                            Text(msg.isEmpty ? type : msg, style: TextStyle(color: c.textSecondary, fontSize: 8, height: 1.4)),
+                          ])),
+                        ]),
+                      );
+                    },
                   ),
-                ),
-                const SizedBox(height: 12),
-                _notification(
-                  context,
-                  icon: Icons.mark_email_unread_outlined,
-                  title: 'Your inquiry is being reviewed',
-                  detail: 'INQ-026-014 · Today',
-                  onTap: () => Navigator.push(
-                    context,
-                    MaterialPageRoute(
-                      builder: (_) =>
-                          InquiryStatusScreen(onNavigate: onNavigate),
-                    ),
-                  ),
-                ),
-                const SizedBox(height: 9),
-                _notification(
-                  context,
-                  icon: Icons.receipt_long_outlined,
-                  title: 'Your quotation is ready',
-                  detail: 'Rivera Residence · Revision 02',
-                  onTap: () => Navigator.push(
-                    context,
-                    MaterialPageRoute(
-                      builder: (_) =>
-                          EstimateQuotationScreen(onNavigate: onNavigate),
-                    ),
-                  ),
-                ),
-                const SizedBox(height: 9),
-                _notification(
-                  context,
-                  icon: Icons.construction_outlined,
-                  title: 'A new site progress update is available',
-                  detail: 'Rivera Residence · 09 Nov',
-                  onTap: () => Navigator.push(
-                    context,
-                    MaterialPageRoute(
-                      builder: (_) =>
-                          ProjectProgressScreen(onNavigate: onNavigate),
-                    ),
-                  ),
-                ),
-              ],
+                );
+              },
             ),
           ),
         ],
       ),
-      bottomNavigationBar: ClientBottomNav(
-        currentIndex: 3,
-        onTap: onNavigate ??
-            (_) => Navigator.of(context).popUntil((route) => route.isFirst),
-      ),
-    );
-  }
-
-  Widget _notification(
-    BuildContext context, {
-    required IconData icon,
-    required String title,
-    required String detail,
-    required VoidCallback onTap,
-  }) {
-    final c = AppColors.of(context);
-
-    return AppCard(
-      onTap: onTap,
-      padding: const EdgeInsets.all(13),
-      child: Row(
-        children: [
-          Icon(icon, size: 18, color: c.primary),
-          const SizedBox(width: 11),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  title,
-                  style: TextStyle(
-                    color: c.text,
-                    fontSize: 9,
-                    fontWeight: FontWeight.w500,
-                  ),
-                ),
-                const SizedBox(height: 5),
-                Text(
-                  detail,
-                  style: TextStyle(color: c.textSecondary, fontSize: 8),
-                ),
-              ],
-            ),
-          ),
-          Icon(Icons.chevron_right, size: 17, color: c.textSecondary),
-        ],
-      ),
+      bottomNavigationBar: ClientBottomNav(currentIndex: 3, onTap: widget.onNavigate ?? (_) => Navigator.of(context).popUntil((route) => route.isFirst)),
     );
   }
 }
