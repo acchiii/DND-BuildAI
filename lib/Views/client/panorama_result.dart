@@ -1,6 +1,7 @@
 import 'dart:typed_data';
 
 import 'package:material_ui/material_ui.dart';
+import 'package:panorama_viewer/panorama_viewer.dart';
 
 import '../../theme/app_colors.dart';
 import '../../Widgets/client_bottom_nav.dart';
@@ -9,16 +10,14 @@ import 'client_workflow.dart';
 
 class PanoramaResultScreen extends StatefulWidget {
   final ValueChanged<int>? onNavigate;
-  final Uint8List? roomImageBytes;
+  final Uint8List generatedImageBytes;
   final String selectedDirection;
-  final String designPrompt;
 
   const PanoramaResultScreen({
     super.key,
+    required this.generatedImageBytes,
     this.onNavigate,
-    this.roomImageBytes,
     this.selectedDirection = 'Modern minimalist',
-    this.designPrompt = '',
   });
 
   @override
@@ -26,18 +25,6 @@ class PanoramaResultScreen extends StatefulWidget {
 }
 
 class _PanoramaResultScreenState extends State<PanoramaResultScreen> {
-  static const List<int> _angles = [0, 90, 180, 270];
-  int _angleIndex = 1; // 90°
-
-  int get _angle => _angles[_angleIndex];
-
-  void _step(int delta) {
-    setState(() {
-      _angleIndex = (_angleIndex + delta) % _angles.length;
-      if (_angleIndex < 0) _angleIndex += _angles.length;
-    });
-  }
-
   void _showSnack(String message) {
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(content: Text(message), behavior: SnackBarBehavior.floating),
@@ -74,39 +61,22 @@ class _PanoramaResultScreenState extends State<PanoramaResultScreen> {
                           fontWeight: FontWeight.w600,
                         ),
                       ),
-                      const StatusChip(label: 'Saved'),
+                      const StatusChip(label: 'AI generated'),
                     ],
                   ),
                   const SizedBox(height: 4),
                   Text(
-                    'Rivera Residence · Design 02',
+                    'Drag the panorama to explore your room in 360°.',
                     style: TextStyle(color: c.textSecondary, fontSize: 8),
                   ),
                   const SizedBox(height: 12),
                   _viewer(c),
                   const SizedBox(height: 12),
-                  _angleSelector(c),
-                  const SizedBox(height: 12),
                   const InfoBanner(),
                   const SizedBox(height: 14),
-                  Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                    children: [
-                      Text(
-                        'Room',
-                        style: TextStyle(color: c.textSecondary, fontSize: 8),
-                      ),
-                      Text(
-                        '6 × 4 × 2.8 m',
-                        style: TextStyle(color: c.text, fontSize: 8),
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 6),
                   Text(
-                    widget.designPrompt.isEmpty
-                        ? 'AI concept, not a construction instruction.'
-                        : '${widget.designPrompt} AI concept, not a construction instruction.',
+                    'AI-generated interior concept. Existing structural '
+                    'elements should be verified before construction.',
                     style: TextStyle(
                       color: c.textSecondary,
                       fontSize: 8,
@@ -166,169 +136,133 @@ class _PanoramaResultScreenState extends State<PanoramaResultScreen> {
   // Panorama viewer
   // ------------------------------------------------------
   Widget _viewer(AppPalette c) {
-    // Shift the visible part of the image based on the selected angle.
-    final alignX = (_angle / 270) * 2 - 1;
+    return ClipRRect(
+      borderRadius: BorderRadius.circular(12),
+      child: SizedBox(
+        height: 220,
+        width: double.infinity,
+        child: Stack(
+          fit: StackFit.expand,
+          children: [
+            PanoramaViewer(
+              key: const ValueKey('room-panorama'),
+              child: Image.memory(
+                widget.generatedImageBytes,
+                gaplessPlayback: true,
+              ),
+            ),
+            Positioned(top: 10, left: 10, child: _panoramaBadge(c)),
+            Positioned(
+              top: 4,
+              right: 4,
+              child: IconButton(
+                tooltip: 'Open fullscreen panorama',
+                onPressed: () => Navigator.of(context).push(
+                  MaterialPageRoute<void>(
+                    builder: (_) => FullscreenPanoramaScreen(
+                      imageBytes: widget.generatedImageBytes,
+                      title: widget.selectedDirection,
+                    ),
+                  ),
+                ),
+                icon: const Icon(Icons.fullscreen, color: Colors.white),
+                style: IconButton.styleFrom(
+                  backgroundColor: Colors.black.withOpacity(0.55),
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
 
-    return GestureDetector(
-      onHorizontalDragEnd: (d) {
-        final v = d.primaryVelocity ?? 0;
-        if (v < -100) _step(1);
-        if (v > 100) _step(-1);
-      },
-      child: Stack(
+  Widget _panoramaBadge(AppPalette c) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+      decoration: BoxDecoration(
+        color: Colors.black.withOpacity(0.55),
+        borderRadius: BorderRadius.circular(20),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
         children: [
-          AnimatedSwitcher(
-            duration: const Duration(milliseconds: 250),
-            child: RoomImage(
-              key: ValueKey(_angle),
-              height: 220,
-              alignment: Alignment(alignX, 0),
-              imageBytes: widget.roomImageBytes,
-            ),
-          ),
-
-          // 360° tag
-          Positioned(
-            top: 10,
-            left: 10,
-            child: Container(
-              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-              decoration: BoxDecoration(
-                color: Colors.black.withOpacity(0.55),
-                borderRadius: BorderRadius.circular(20),
-              ),
-              child: Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Icon(Icons.threesixty, size: 10, color: c.primary),
-                  const SizedBox(width: 4),
-                  const Text(
-                    '360° PANORAMA',
-                    style: TextStyle(
-                      color: Colors.white,
-                      fontSize: 7,
-                      letterSpacing: 0.5,
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          ),
-
-          // Fullscreen
-          Positioned(
-            top: 10,
-            right: 10,
-            child: Container(
-              width: 26,
-              height: 26,
-              decoration: BoxDecoration(
-                color: Colors.black.withOpacity(0.55),
-                borderRadius: BorderRadius.circular(6),
-              ),
-              child: const Icon(
-                Icons.fullscreen,
-                size: 16,
-                color: Colors.white,
-              ),
-            ),
-          ),
-
-          // Bottom control bar
-          Positioned(
-            left: 8,
-            right: 8,
-            bottom: 8,
-            child: Container(
-              padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 6),
-              decoration: BoxDecoration(
-                color: Colors.black.withOpacity(0.6),
-                borderRadius: BorderRadius.circular(8),
-              ),
-              child: Row(
-                children: [
-                  IconButton(
-                    visualDensity: VisualDensity.compact,
-                    onPressed: () => _step(-1),
-                    icon: const Icon(
-                      Icons.chevron_left,
-                      color: Colors.white,
-                      size: 20,
-                    ),
-                  ),
-                  Expanded(
-                    child: Column(
-                      children: [
-                        Text(
-                          'Living area · $_angle°',
-                          style: const TextStyle(
-                            color: Colors.white,
-                            fontSize: 8,
-                            fontWeight: FontWeight.w500,
-                          ),
-                        ),
-                        const SizedBox(height: 2),
-                        const Text(
-                          'Swipe to look around',
-                          style: TextStyle(color: Colors.white70, fontSize: 6),
-                        ),
-                      ],
-                    ),
-                  ),
-                  IconButton(
-                    visualDensity: VisualDensity.compact,
-                    onPressed: () => _step(1),
-                    icon: const Icon(
-                      Icons.chevron_right,
-                      color: Colors.white,
-                      size: 20,
-                    ),
-                  ),
-                ],
-              ),
+          Icon(Icons.threesixty, size: 10, color: c.primary),
+          const SizedBox(width: 4),
+          const Text(
+            'AI 360° PANORAMA',
+            style: TextStyle(
+              color: Colors.white,
+              fontSize: 7,
+              letterSpacing: 0.5,
             ),
           ),
         ],
       ),
     );
   }
+}
 
-  // ------------------------------------------------------
-  // 0° / 90° / 180° / 270°
-  // ------------------------------------------------------
-  Widget _angleSelector(AppPalette c) {
-    return Row(
-      children: List.generate(_angles.length, (i) {
-        final selected = i == _angleIndex;
-        return Expanded(
-          child: Padding(
-            padding: EdgeInsets.only(right: i == _angles.length - 1 ? 0 : 8),
-            child: InkWell(
-              onTap: () => setState(() => _angleIndex = i),
-              borderRadius: BorderRadius.circular(5),
-              child: Container(
-                height: 28,
-                alignment: Alignment.center,
-                decoration: BoxDecoration(
-                  color: selected ? c.primary.withOpacity(0.15) : c.surface,
-                  borderRadius: BorderRadius.circular(5),
-                  border: Border.all(
-                    color: selected ? c.primary : c.border.withOpacity(0.5),
-                  ),
-                ),
-                child: Text(
-                  '${_angles[i]}°',
-                  style: TextStyle(
-                    color: selected ? c.primary : c.textSecondary,
-                    fontSize: 8,
-                    fontWeight: selected ? FontWeight.w600 : FontWeight.w400,
+class FullscreenPanoramaScreen extends StatelessWidget {
+  final Uint8List imageBytes;
+  final String title;
+
+  const FullscreenPanoramaScreen({
+    super.key,
+    required this.imageBytes,
+    required this.title,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      backgroundColor: Colors.black,
+      body: Stack(
+        fit: StackFit.expand,
+        children: [
+          PanoramaViewer(
+            child: Image.memory(imageBytes, gaplessPlayback: true),
+          ),
+          SafeArea(
+            child: Align(
+              alignment: Alignment.topLeft,
+              child: Padding(
+                padding: const EdgeInsets.all(8),
+                child: IconButton(
+                  tooltip: 'Close fullscreen panorama',
+                  onPressed: () => Navigator.maybePop(context),
+                  icon: const Icon(Icons.close, color: Colors.white),
+                  style: IconButton.styleFrom(
+                    backgroundColor: Colors.black.withOpacity(0.55),
                   ),
                 ),
               ),
             ),
           ),
-        );
-      }),
+          SafeArea(
+            child: Align(
+              alignment: Alignment.bottomCenter,
+              child: Padding(
+                padding: const EdgeInsets.only(bottom: 20),
+                child: Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 12,
+                    vertical: 7,
+                  ),
+                  decoration: BoxDecoration(
+                    color: Colors.black.withOpacity(0.55),
+                    borderRadius: BorderRadius.circular(20),
+                  ),
+                  child: Text(
+                    '$title · Drag to look around',
+                    style: const TextStyle(color: Colors.white, fontSize: 11),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ],
+      ),
     );
   }
 }

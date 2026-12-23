@@ -64,6 +64,7 @@ class _RoomUploadScreenState extends State<RoomUploadScreen> {
         builder: (_) => DimensionsPromptScreen(
           onNavigate: widget.onNavigate,
           roomImageBytes: _imageBytes!,
+          roomImageName: _imageName ?? 'room.jpg',
         ),
       ),
     );

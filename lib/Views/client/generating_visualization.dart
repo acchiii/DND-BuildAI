@@ -3,6 +3,8 @@ import 'dart:typed_data';
 
 import 'package:material_ui/material_ui.dart';
 
+import '../../Services/api_service.dart';
+import '../../Services/design_service.dart';
 import '../../theme/app_colors.dart';
 import '../../Widgets/client_bottom_nav.dart';
 import '../../Widgets/design_widgets.dart';
@@ -11,6 +13,7 @@ import 'panorama_result.dart';
 class GeneratingVisualizationScreen extends StatefulWidget {
   final ValueChanged<int>? onNavigate;
   final Uint8List? roomImageBytes;
+  final String roomImageName;
   final String selectedDirection;
   final String designPrompt;
 
@@ -18,6 +21,7 @@ class GeneratingVisualizationScreen extends StatefulWidget {
     super.key,
     this.onNavigate,
     this.roomImageBytes,
+    this.roomImageName = 'room.jpg',
     this.selectedDirection = 'Modern minimalist',
     this.designPrompt = '',
   });
@@ -29,33 +33,63 @@ class GeneratingVisualizationScreen extends StatefulWidget {
 
 class _GeneratingVisualizationScreenState
     extends State<GeneratingVisualizationScreen> {
-  Timer? _timer;
+  bool _isGenerating = true;
+  String? _errorMessage;
 
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      unawaited(_generateDesign());
+    });
+  }
 
-    // TODO: replace with your real AI generation call / polling.
-    _timer = Timer(const Duration(seconds: 5), () {
+  Future<void> _generateDesign() async {
+    final sourceImage = widget.roomImageBytes;
+    if (sourceImage == null || sourceImage.isEmpty) {
+      setState(() {
+        _isGenerating = false;
+        _errorMessage = 'Select a room photo before generating a design.';
+      });
+      return;
+    }
+
+    setState(() {
+      _isGenerating = true;
+      _errorMessage = null;
+    });
+
+    try {
+      final result = await DesignService.generate360(
+        roomImageBytes: sourceImage,
+        filename: widget.roomImageName,
+        prompt: widget.designPrompt,
+      );
       if (!mounted) return;
       Navigator.pushReplacement(
         context,
         MaterialPageRoute(
           builder: (_) => PanoramaResultScreen(
             onNavigate: widget.onNavigate,
-            roomImageBytes: widget.roomImageBytes,
+            generatedImageBytes: result.imageBytes,
             selectedDirection: widget.selectedDirection,
             designPrompt: widget.designPrompt,
           ),
         ),
       );
-    });
-  }
-
-  @override
-  void dispose() {
-    _timer?.cancel();
-    super.dispose();
+    } on ApiException catch (error) {
+      if (!mounted) return;
+      setState(() {
+        _isGenerating = false;
+        _errorMessage = error.message;
+      });
+    } catch (error) {
+      if (!mounted) return;
+      setState(() {
+        _isGenerating = false;
+        _errorMessage = 'Unable to generate the room design: $error';
+      });
+    }
   }
 
   @override
@@ -77,53 +111,65 @@ class _GeneratingVisualizationScreenState
               padding: const EdgeInsets.fromLTRB(15, 26, 15, 16),
               child: Column(
                 children: [
-                  _loader(c),
-                  const SizedBox(height: 22),
-                  Text(
-                    'Reimagining your interior',
-                    style: TextStyle(
-                      color: c.text,
-                      fontSize: 16,
-                      fontWeight: FontWeight.w600,
+                  if (_errorMessage case final message?) ...[
+                    _errorState(c, message),
+                  ] else ...[
+                    _loader(c),
+                    const SizedBox(height: 22),
+                    Text(
+                      'Generating your room design',
+                      style: TextStyle(
+                        color: c.text,
+                        fontSize: 16,
+                        fontWeight: FontWeight.w600,
+                      ),
                     ),
-                  ),
-                  const SizedBox(height: 8),
-                  Text(
-                    'Applying the ${widget.selectedDirection.toLowerCase()} '
-                    'direction to finishes and lighting.',
-                    textAlign: TextAlign.center,
-                    style: TextStyle(color: c.textSecondary, fontSize: 9),
-                  ),
-                  const SizedBox(height: 18),
-                  _checklist(c),
-                  const SizedBox(height: 14),
-                  const InfoBanner(),
-                  const SizedBox(height: 18),
-                  Text(
-                    'Usually takes 30–60 seconds. Stay on this screen while '
-                    'your view is prepared.',
-                    textAlign: TextAlign.center,
-                    style: TextStyle(
-                      color: c.textSecondary,
-                      fontSize: 8,
-                      height: 1.4,
+                    const SizedBox(height: 8),
+                    Text(
+                      'Creating a 360° panorama in the '
+                      '${widget.selectedDirection.toLowerCase()} style.',
+                      textAlign: TextAlign.center,
+                      style: TextStyle(color: c.textSecondary, fontSize: 9),
                     ),
-                  ),
+                    const SizedBox(height: 18),
+                    _checklist(c),
+                    const SizedBox(height: 14),
+                    const InfoBanner(),
+                    const SizedBox(height: 18),
+                    Text(
+                      'This can take a few minutes while the AI creates your '
+                      'panoramic room design.',
+                      textAlign: TextAlign.center,
+                      style: TextStyle(
+                        color: c.textSecondary,
+                        fontSize: 8,
+                        height: 1.4,
+                      ),
+                    ),
+                  ],
                 ],
               ),
             ),
           ),
           Padding(
             padding: const EdgeInsets.fromLTRB(15, 0, 15, 4),
-            child: const AppPrimaryButton(label: 'Generating 360° view…'),
-          ),
-          TextButton(
-            onPressed: () => Navigator.maybePop(context),
-            child: Text(
-              'Cancel generation',
-              style: TextStyle(color: c.textSecondary, fontSize: 9),
+            child: AppPrimaryButton(
+              label: _errorMessage == null
+                  ? 'Generating 360° view…'
+                  : 'Retry generation',
+              onPressed: _errorMessage == null ? null : () => _generateDesign(),
             ),
           ),
+          if (_isGenerating)
+            TextButton(
+              onPressed: () => Navigator.maybePop(context),
+              child: Text(
+                'Cancel generation',
+                style: TextStyle(color: c.textSecondary, fontSize: 9),
+              ),
+            )
+          else
+            const SizedBox(height: 36),
         ],
       ),
       bottomNavigationBar: ClientBottomNav(
@@ -131,6 +177,38 @@ class _GeneratingVisualizationScreenState
         onTap:
             widget.onNavigate ??
             (_) => Navigator.of(context).popUntil((r) => r.isFirst),
+      ),
+    );
+  }
+
+  Widget _errorState(AppPalette c, String message) {
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.all(16),
+      decoration: BoxDecoration(
+        color: c.error.withOpacity(0.08),
+        borderRadius: BorderRadius.circular(10),
+        border: Border.all(color: c.error.withOpacity(0.35)),
+      ),
+      child: Column(
+        children: [
+          Icon(Icons.error_outline, color: c.error, size: 34),
+          const SizedBox(height: 10),
+          Text(
+            'Could not generate the 360° design',
+            style: TextStyle(
+              color: c.error,
+              fontSize: 12,
+              fontWeight: FontWeight.w600,
+            ),
+          ),
+          const SizedBox(height: 8),
+          SelectableText(
+            message,
+            textAlign: TextAlign.center,
+            style: TextStyle(color: c.text, fontSize: 9, height: 1.4),
+          ),
+        ],
       ),
     );
   }

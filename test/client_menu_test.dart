@@ -2,6 +2,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:dnd_build_ai/Views/client/menu.dart';
 import 'package:dnd_build_ai/Views/client/dimensions_prompt.dart';
+import 'package:dnd_build_ai/Views/client/generating_visualization.dart';
 import 'package:dnd_build_ai/Views/client/inquiry.dart';
 import 'package:dnd_build_ai/Views/client/room_upload.dart';
 
@@ -33,20 +34,30 @@ void main() {
     expect(find.text('Choose or capture a room photo first.'), findsOneWidget);
   });
 
-  testWidgets('selected design direction is shown on the result screen', (
+  testWidgets('selected design direction updates the active selection', (
     WidgetTester tester,
   ) async {
     await tester.pumpWidget(const MaterialApp(home: DimensionsPromptScreen()));
 
+    expect(find.text('Selected direction: Modern minimalist'), findsOneWidget);
     await tester.ensureVisible(find.text('Warm neutrals'));
     await tester.tap(find.text('Warm neutrals'));
-    await tester.ensureVisible(find.text('Generate 360° View'));
-    await tester.tap(find.text('Generate 360° View'));
-    await tester.pump();
-    await tester.pump(const Duration(seconds: 5));
-    await tester.pumpAndSettle();
 
-    expect(find.text('Warm neutrals'), findsOneWidget);
+    expect(find.text('Selected direction: Warm neutrals'), findsOneWidget);
+  });
+
+  testWidgets('generation displays a missing-photo error', (
+    WidgetTester tester,
+  ) async {
+    await tester.pumpWidget(
+      const MaterialApp(home: GeneratingVisualizationScreen()),
+    );
+    await tester.pump();
+
+    expect(
+      find.text('Select a room photo before generating a design.'),
+      findsOneWidget,
+    );
   });
 
   testWidgets('dashboard greeting displays the signed-in user name', (

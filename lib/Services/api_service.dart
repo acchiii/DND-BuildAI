@@ -203,6 +203,7 @@ class ApiService {
     Uint8List? fileBytes,
     String? filename,
     bool auth = false,
+    Duration timeout = const Duration(minutes: 4),
   }) async {
     final request = http.MultipartRequest('POST', uri(path));
     request.headers.addAll(await headers(auth: auth, json: false));
@@ -222,8 +223,8 @@ class ApiService {
         );
       }
     }
-    final streamed = await request.send();
-    final response = await http.Response.fromStream(streamed);
+    final streamed = await request.send().timeout(timeout);
+    final response = await http.Response.fromStream(streamed).timeout(timeout);
     final data = decodeBody(response);
     if (!isSuccess(response, data)) {
       throw ApiException(

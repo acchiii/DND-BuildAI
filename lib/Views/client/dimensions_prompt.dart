@@ -10,11 +10,13 @@ import 'generating_visualization.dart';
 class DimensionsPromptScreen extends StatefulWidget {
   final ValueChanged<int>? onNavigate;
   final Uint8List? roomImageBytes;
+  final String roomImageName;
 
   const DimensionsPromptScreen({
     super.key,
     this.onNavigate,
     this.roomImageBytes,
+    this.roomImageName = 'room.jpg',
   });
 
   @override
@@ -162,6 +164,12 @@ class _DimensionsPromptScreenState extends State<DimensionsPromptScreen> {
                         )
                         .toList(),
                   ),
+                  const SizedBox(height: 6),
+                  Text(
+                    'Selected direction: $_selectedDirection',
+                    key: const ValueKey('selected-design-direction'),
+                    style: TextStyle(color: c.textSecondary, fontSize: 8),
+                  ),
                   const SizedBox(height: 14),
                   const InfoBanner(
                     text:
@@ -184,8 +192,18 @@ class _DimensionsPromptScreenState extends State<DimensionsPromptScreen> {
                     builder: (_) => GeneratingVisualizationScreen(
                       onNavigate: widget.onNavigate,
                       roomImageBytes: widget.roomImageBytes,
+                      roomImageName: widget.roomImageName,
                       selectedDirection: _selectedDirection,
-                      designPrompt: _prompt.text.trim(),
+                      designPrompt:
+                          'Create a photorealistic 360-degree equirectangular '
+                          'panorama with a 2:1 aspect ratio. Preserve the exact '
+                          'room structure, walls, doors, windows, columns, '
+                          'camera position and room dimensions; change only '
+                          'interior finishes, furniture, decor and lighting. '
+                          'Style direction: $_selectedDirection. Room '
+                          'dimensions: ${_length.text} m long, ${_width.text} '
+                          'm wide, ${_height.text} m high. Design brief: '
+                          '${_prompt.text.trim()}',
                     ),
                   ),
                 );
